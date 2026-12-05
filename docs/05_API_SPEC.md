@@ -154,10 +154,46 @@ Payment 응답:
 
 ---
 
+## 5단계 (구현됨) — 장애 주입 · 웹훅 · 대사
+
+### 장애 관리 (`/api/admin/*` = admin JWT, `/api/qa/*` = QA 토큰 — 같은 동작)
+| Method | Path | 설명 |
+|---|---|---|
+| GET | `/faults` | 장애 카탈로그 11종 + 현재 설정 |
+| PUT | `/faults/{key}` | `{enabled, params}` — 파라미터 검증 실패 422 `INVALID_FAULT_PARAMS`, 운영 403 |
+| POST | `/faults/reset` | 전부 해제 (`/api/qa/reset`도 해제함) |
+| GET | `/integrity` | 정합성 검사 |
+| POST | `/jobs/reconcile` | 대사: PG 기록 기준으로 주문·결제 동기화 → `{fixed: [{order_no, payment_key, result, note}]}` |
+
+| 장애 키 | 파라미터(기본값) | 효과 |
+|---|---|---|
+| `http.error` | status(500), path_prefix(/api/products), method(*), probability(1.0) | HTTP 400/401/403/404/500 |
+| `http.latency` | delay_ms(2000), path_prefix, method, probability | 응답 지연 |
+| `http.timeout` | timeout_ms(15000), path_prefix, method, probability | 기다렸다가 504 |
+| `payment.decline` | code(REJECT_CARD_PAYMENT) | PG 승인 거절 |
+| `payment.fail_after_approval` | compensate(true) | PG 승인 후 DB 실패 → 망취소(true) 또는 방치(false) |
+| `payment.skip_order_update` | - | 결제만 저장, 주문 상태 유지 → 불일치 |
+| `payment.duplicate_guard_off` | - | [취약] 결제된 주문 재승인 허용 |
+| `webhook.duplicate` / `drop` / `delay` | times(3) / - / delay_ms(3000) | 웹훅 중복·누락·지연 |
+| `stock.unsafe_reservation` | delay_ms(300) | [취약] 잠금 없는 재고 차감 |
+
+HTTP 장애 응답: `{"code": "...", "message": "[장애 주입] ...", "detail": {"fault": "http.error"}}` + 헤더 `X-Fault-Injected`. `/api/qa`, `/api/admin/faults`, `/api/health`, `/api/webhooks`는 대상 제외.
+
+### 웹훅
+| Method | Path | 설명 |
+|---|---|---|
+| POST | `/api/webhooks/mock-pg` | 헤더 `X-Mock-Signature`(HMAC-SHA256) 필수, 틀리면 401 `INVALID_SIGNATURE`. `{event_id, event_type, data}` → `{result: APPLIED|IGNORED|FAILED|DUPLICATE, note}` |
+
+### QA (5단계 추가)
+| Method | Path | 설명 |
+|---|---|---|
+| GET | `/api/qa/webhook-events?payment_key=` | 수신 웹훅 (처리 결과·수신 횟수) |
+| GET | `/api/qa/mock-pg/{payment_key}` | PG 쪽 기록 |
+
+---
+
 ## 이후 단계 (예정)
 
 | 단계 | Method | Path | 설명 |
 |---|---|---|---|
-| 4 | POST | `/api/webhooks/toss` | 토스 웹훅 수신 |
-| 5 | GET/PUT | `/api/qa/faults`, `/api/qa/faults/{key}` | 장애 모드 조회·설정 |
-| 5 | POST | `/api/qa/faults/reset` | 장애 모드 전체 해제 |
+| 4 | POST | `/api/webhooks/toss` | 토스 웹훅 수신 → 5단계 `sync_from_pg` 재사용 |

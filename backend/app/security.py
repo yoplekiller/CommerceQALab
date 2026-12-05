@@ -12,6 +12,9 @@ from .errors import AppError
 from .models import User
 
 ALGORITHM = "HS256"
+# 서버 간·VM 시계 오차 허용. 없으면 시계가 뒤로 보정되는 순간 방금 발급한 토큰의 iat가 '미래'가 되어
+# ImmatureSignatureError(401)가 난다 — Docker Desktop에서 실제로 간헐 401 발생 (2026-12-05)
+CLOCK_SKEW_LEEWAY_SECONDS = 30
 _bearer = HTTPBearer(auto_error=False)
 
 
@@ -50,7 +53,8 @@ def get_current_user(
         raise _unauthorized()
     try:
         # algorithms를 고정해 'alg: none' 같은 알고리즘 바꿔치기를 막는다.
-        payload = jwt.decode(cred.credentials, settings.jwt_secret, algorithms=[ALGORITHM])
+        payload = jwt.decode(cred.credentials, settings.jwt_secret, algorithms=[ALGORITHM],
+                             leeway=CLOCK_SKEW_LEEWAY_SECONDS)
         user_id = int(payload["sub"])
     except (jwt.PyJWTError, KeyError, ValueError):
         raise _unauthorized("유효하지 않거나 만료된 토큰입니다")

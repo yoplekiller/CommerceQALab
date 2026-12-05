@@ -30,9 +30,23 @@ class PgCancelResult:
     balance: int  # 취소 후 남은 금액
 
 
+@dataclass
+class PgPaymentState:
+    """PG가 알고 있는 결제의 현재 상태 (웹훅·대사에서 '진실'로 사용)."""
+    payment_key: str
+    order_no: str
+    status: str  # READY | DONE | ABORTED | PARTIAL_CANCELED | CANCELED
+    amount: int
+    cancelled_amount: int
+
+
 class PaymentGateway(Protocol):
     provider: str
 
     def confirm(self, payment_key: str, order_no: str, amount: int) -> PgApproval: ...
 
     def cancel(self, payment_key: str, amount: int, reason: str) -> PgCancelResult: ...
+
+    def get(self, payment_key: str) -> PgPaymentState | None: ...
+
+    def find_by_order(self, order_no: str) -> list[PgPaymentState]: ...

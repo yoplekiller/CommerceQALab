@@ -14,6 +14,8 @@ class Settings(BaseSettings):
     order_payment_ttl_seconds: int = 300  # 결제 대기 만료 (테스트 환경이라 5분)
     expiry_sweep_interval_seconds: int = 30
     pg_provider: str = "mock"  # mock | toss(4단계)
+    mock_pg_webhook_url: str = "http://localhost:8000/api/webhooks/mock-pg"  # 빈 값이면 웹훅 끔
+    mock_pg_webhook_secret: str = "local-webhook-secret"
 
     @property
     def is_production(self) -> bool:

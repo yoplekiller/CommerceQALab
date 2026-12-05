@@ -1,4 +1,5 @@
 import base64
+import os
 import json
 
 import pytest
@@ -99,3 +100,20 @@ def test_admin_api_allowed_for_admin(admin):
     emails = [u["email"] for u in r.json()]
     assert ADMIN[0] in emails
     assert all("password_hash" not in u for u in r.json())
+
+
+@pytest.mark.req("AUTH-04", "SEC-05")
+@pytest.mark.security
+def test_clock_skew_tolerance_and_limit():
+    """iat가 약간 미래인 토큰(서버 시계 오차)은 허용, 크게 미래이거나 만료된 토큰은 거부."""
+    import jwt
+    from datetime import datetime, timedelta, timezone
+
+    secret = "local-dev-secret-change-me-0123456789"
+    if os.getenv("JWT_SECRET") and os.getenv("JWT_SECRET") != secret:
+        pytest.skip("서버 JWT_SECRET을 알 수 없는 환경")
+    now = datetime.now(timezone.utc)
+    make = lambda **kw: jwt.encode({"sub": "2", "role": "customer", **kw}, secret, algorithm="HS256")  # noqa: E731
+    assert Client(make(iat=now + timedelta(seconds=5), exp=now + timedelta(minutes=5))).get("/api/auth/me").status_code == 200
+    assert_error(Client(make(iat=now + timedelta(minutes=10), exp=now + timedelta(minutes=20))).get("/api/auth/me"), 401)
+    assert_error(Client(make(iat=now - timedelta(hours=2), exp=now - timedelta(minutes=5))).get("/api/auth/me"), 401)

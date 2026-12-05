@@ -55,12 +55,13 @@ backend/app/
 
 | 모듈 | 역할 | 단계 |
 |---|---|---|
-| `services/orders.py` | 주문 생성, 상태 전이 검증, 재고 예약·복구 | 2 |
-| `payments/base.py` | `PaymentGateway` 인터페이스(confirm / cancel / get) | 3 |
-| `payments/mock_pg.py` | 자체 Mock PG: 장애 주입 훅 포함 | 3 |
+| `services/orders.py` | 주문 생성, 상태 전이 검증, 재고 예약·복구 | 2 ✅ |
+| `payments/base.py` | `PaymentGateway` 인터페이스(confirm / cancel / get / find_by_order) | 3 ✅ |
+| `payments/mock_pg.py` | 자체 Mock PG: 장애 주입 훅·웹훅 전송 포함 | 3·5 ✅ |
 | `payments/toss_pg.py` | 토스페이먼츠 Sandbox 연동 | 4 |
-| `faults/` | 장애 설정 저장소 + FastAPI 미들웨어 + 도메인 훅 | 5 |
-| `integrity/` | 주문·결제·재고 정합성 검사 쿼리 | 4 |
+| `faults.py` | 장애 카탈로그·저장소(DB + 메모리 캐시) + HTTP 미들웨어, 도메인 훅은 `faults.active()/enabled()` | 5 ✅ |
+| `routers/webhooks.py` · `services/payments.sync_from_pg/reconcile` | 웹훅 수신·대사 (PG 재조회 기반 동기화) | 5 ✅ |
+| `services/orders.integrity_report` | 주문·결제·재고 정합성 검사 (INT-01~06 + 상태 매핑) | 3 ✅ |
 
 ## 3. 핵심 설계 결정
 

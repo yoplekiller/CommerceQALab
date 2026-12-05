@@ -216,3 +216,28 @@ class MockPgTransaction(Base):
     status: Mapped[str] = mapped_column(String(20))  # READY | DONE | ABORTED | PARTIAL_CANCELED | CANCELED
     cancelled_amount: Mapped[int] = mapped_column(default=0)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+# ───────────── 5단계: 장애 주입 · 웹훅 ─────────────
+
+class FaultConfig(Base):
+    __tablename__ = "fault_configs"
+
+    key: Mapped[str] = mapped_column(String(50), primary_key=True)
+    enabled: Mapped[bool] = mapped_column(default=False)
+    params: Mapped[dict] = mapped_column(JSON, default=dict)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, onupdate=utcnow)
+
+
+class WebhookEvent(Base):
+    __tablename__ = "webhook_events"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    event_id: Mapped[str] = mapped_column(String(100), unique=True)  # 중복 수신 방지
+    event_type: Mapped[str] = mapped_column(String(50))
+    payment_key: Mapped[str | None] = mapped_column(String(200), index=True)
+    payload: Mapped[dict] = mapped_column(JSON)
+    process_status: Mapped[str] = mapped_column(String(20))  # APPLIED | IGNORED | FAILED
+    note: Mapped[str | None] = mapped_column(String(200))
+    received_count: Mapped[int] = mapped_column(default=1)
+    received_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)

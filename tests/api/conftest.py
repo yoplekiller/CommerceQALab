@@ -179,3 +179,41 @@ def paid_order(client: Client, items: dict[str, int], coupon: str | None = None)
     r = pay(client, order)
     assert r.status_code == 200, r.text
     return order, r.json()["payment_key"]
+
+
+# ───────────── 5단계 도우미 ─────────────
+import time  # noqa: E402
+
+
+def fault(key: str, enabled: bool = True, **params) -> dict:
+    r = qa("PUT", f"/faults/{key}", json={"enabled": enabled, "params": params})
+    assert r.status_code == 200, r.text
+    return r.json()
+
+
+@pytest.fixture
+def clean_faults():
+    """장애 테스트는 반드시 모든 장애를 끈 상태로 끝낸다 (실패해도)."""
+    qa("POST", "/faults/reset")
+    yield
+    qa("POST", "/faults/reset")
+
+
+def wait_until(fn, timeout: float = 8.0, interval: float = 0.2):
+    """비동기(웹훅 등) 결과를 기다린다. 조건이 끝내 거짓이면 마지막 값을 보여주며 실패."""
+    deadline = time.time() + timeout
+    last = None
+    while time.time() < deadline:
+        last = fn()
+        if last:
+            return last
+        time.sleep(interval)
+    raise AssertionError(f"timeout waiting: last={last!r}")
+
+
+def order_detail(client: Client, order_no: str) -> dict:
+    return client.get(f"/api/orders/{order_no}").json()
+
+
+def integrity_rules() -> set[str]:
+    return {i["rule"] for i in qa("GET", "/integrity").json()["issues"]}

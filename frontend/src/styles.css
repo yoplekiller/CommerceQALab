@@ -34,3 +34,5 @@ input, select { padding: 6px 8px; border: 1px solid #c8ccd1; border-radius: 6px;
 .actions { display: flex; gap: 8px; }
 .badge.PAYMENT_FAILED { background: #fde2e2; }
 .badge.PARTIALLY_CANCELLED { background: #e8e4fb; }
+.fault.on { border-color: #e57373; background: #fff7f7; }
+.issues { font-size: 12px; max-height: 240px; overflow: auto; background: #f6f7f9; padding: 8px; }

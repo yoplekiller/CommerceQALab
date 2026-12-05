@@ -16,6 +16,11 @@ export type Payment = {
   method: string | null; failure_code: string | null;
 };
 export type OrderDetail = Order & { payments: Payment[] };
+export type Fault = {
+  key: string; category: string; description: string; enabled: boolean;
+  params: Record<string, string | number | boolean>;
+};
+export type Integrity = { ok: boolean; issues: Record<string, unknown>[] };
 export type CouponQuote = { code: string; name: string; items_amount: number; discount_amount: number; total_amount: number };
 
 export class ApiError extends Error {
@@ -78,6 +83,12 @@ export const api = {
     request<Payment>(`/payments/${payment_key}/cancel`, {
       method: "POST", body: JSON.stringify(cancel_amount ? { reason, cancel_amount } : { reason }),
     }),
+  faults: () => request<Fault[]>("/admin/faults"),
+  setFault: (key: string, enabled: boolean, params: Fault["params"]) =>
+    request<Fault>(`/admin/faults/${key}`, { method: "PUT", body: JSON.stringify({ enabled, params }) }),
+  resetFaults: () => request<Fault[]>("/admin/faults/reset", { method: "POST" }),
+  integrity: () => request<Integrity>("/admin/integrity"),
+  reconcile: () => request<{ fixed: Record<string, string>[] }>("/admin/jobs/reconcile", { method: "POST" }),
   cancelOrder: (orderNo: string) => request<Order>(`/orders/${orderNo}/cancel`, { method: "POST" }),
 };
 

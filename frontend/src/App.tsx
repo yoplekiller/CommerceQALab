@@ -4,8 +4,9 @@ import LoginPage from "./LoginPage";
 import ProductsPage from "./ProductsPage";
 import CartPage from "./CartPage";
 import OrdersPage from "./OrdersPage";
+import AdminPage from "./AdminPage";
 
-type View = "products" | "cart" | "orders";
+type View = "products" | "cart" | "orders" | "admin";
 
 export default function App() {
   const [user, setUser] = useState<User | null>(null);
@@ -35,6 +36,9 @@ export default function App() {
           <button data-testid="nav-products" className={view === "products" ? "active" : ""} onClick={() => setView("products")}>상품</button>
           <button data-testid="nav-cart" className={view === "cart" ? "active" : ""} onClick={() => setView("cart")}>장바구니</button>
           <button data-testid="nav-orders" className={view === "orders" ? "active" : ""} onClick={() => setView("orders")}>주문내역</button>
+          {user.role === "admin" && (
+            <button data-testid="nav-admin" className={view === "admin" ? "active" : ""} onClick={() => setView("admin")}>QA 관리자</button>
+          )}
         </nav>
         <span data-testid="user-email" className="muted">{user.email}</span>
         <button data-testid="logout" onClick={logout}>로그아웃</button>
@@ -43,6 +47,7 @@ export default function App() {
       {view === "products" && <ProductsPage onNotice={setNotice} />}
       {view === "cart" && <CartPage onNotice={setNotice} onOrdered={() => setView("orders")} />}
       {view === "orders" && <OrdersPage onNotice={setNotice} />}
+      {view === "admin" && user.role === "admin" && <AdminPage onNotice={setNotice} />}
     </div>
   );
 }

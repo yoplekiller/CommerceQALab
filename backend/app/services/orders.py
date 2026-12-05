@@ -1,5 +1,6 @@
 """주문 생성 · 상태 전이 · 재고 예약/복구 · 결제 만료 (docs/04_STATE_MACHINE.md)."""
 import secrets
+import time
 from collections import defaultdict
 from datetime import timedelta
 
@@ -7,6 +8,7 @@ from sqlalchemy import delete, func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from .. import faults
 from ..config import settings
 from ..errors import AppError
 from ..models import (CartItem, Coupon, CouponRedemption, Order, OrderItem, OrderStatusHistory, Payment,
@@ -56,10 +58,9 @@ def create_order(db: Session, user: User, coupon_code: str | None) -> Order:
     #    populate_existing: 장바구니 조회 때 joined 로딩으로 이미 세션에 올라온 Product 객체를
     #    잠근 뒤의 최신 값으로 덮어쓴다. 없으면 잠그기 전의 오래된 stock으로 검사·차감해
     #    동시 주문에서 초과 판매가 났다 (2026-12-05 test_no_overselling_under_concurrent_orders).
-    products = db.scalars(
-        select(Product).where(Product.id.in_(qty)).order_by(Product.id)
-        .with_for_update().execution_options(populate_existing=True)
-    ).all()
+    unsafe = faults.active("stock.unsafe_reservation")  # [취약 모드] 기본 꺼짐
+    stmt = select(Product).where(Product.id.in_(qty)).order_by(Product.id).execution_options(populate_existing=True)
+    products = db.scalars(stmt if unsafe else stmt.with_for_update()).all()
     by_id = {p.id: p for p in products}
 
     unavailable = [pid for pid in qty if pid not in by_id or not by_id[pid].is_active]
@@ -85,10 +86,13 @@ def create_order(db: Session, user: User, coupon_code: str | None) -> Order:
     db.add(order)
     db.flush()
 
+    if unsafe:
+        time.sleep(unsafe["delay_ms"] / 1000)  # 검사와 차감 사이 경쟁 구간을 넓힌다
     for p in products:
         n = qty[p.id]
         # 이중 방어: 파이썬 값이 아니라 SQL에서 stock = stock - n 으로 차감하고, CHECK(stock >= 0)가 최후 방어선
-        p.stock = Product.stock - n
+        # 취약 모드는 잠금 없이 읽은 값으로 덮어써서 lost update(초과 판매)를 재현한다
+        p.stock = (p.stock - n) if unsafe else (Product.stock - n)
         db.add(OrderItem(order_id=order.id, product_id=p.id, product_name=p.name, unit_price=p.price, quantity=n))
         db.add(StockMovement(product_id=p.id, order_id=order.id, delta=-n, reason="RESERVE"))
 
