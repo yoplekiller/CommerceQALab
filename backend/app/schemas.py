@@ -128,6 +128,7 @@ class StatusHistoryOut(BaseModel):
 
 class OrderDetailOut(OrderOut):
     history: list[StatusHistoryOut] = []
+    payments: list["PaymentOut"] = []
 
 
 class StatusChangeIn(BaseModel):
@@ -145,3 +146,39 @@ class StockAdjustIn(BaseModel):
         if v == 0:
             raise ValueError("delta는 0일 수 없습니다")
         return v
+
+
+# ───────────── 3단계 ─────────────
+
+class MockCheckoutIn(BaseModel):
+    order_no: str = Field(max_length=64)
+    amount: int = Field(ge=1)
+    scenario: Literal["SUCCESS", "REJECT_CARD_PAYMENT", "INSUFFICIENT_BALANCE"] = "SUCCESS"
+
+
+class PaymentConfirmIn(BaseModel):
+    """토스 successUrl로 돌아온 값(paymentKey, orderId, amount)을 그대로 넘긴다."""
+    payment_key: str = Field(min_length=1, max_length=200)
+    order_no: str = Field(min_length=1, max_length=64)
+    amount: int = Field(ge=1)
+
+
+class PaymentCancelIn(BaseModel):
+    cancel_amount: int | None = Field(None, ge=1)  # 없으면 남은 금액 전체 취소
+    reason: str = Field(min_length=1, max_length=200)
+
+
+class PaymentOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    payment_key: str
+    provider: str
+    status: str
+    amount: int
+    cancelled_amount: int
+    balance: int
+    method: str | None
+    failure_code: str | None
+    approved_at: datetime | None
+
+
+OrderDetailOut.model_rebuild()

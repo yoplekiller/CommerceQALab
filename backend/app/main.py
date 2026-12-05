@@ -8,7 +8,7 @@ from sqlalchemy import text
 from .config import settings
 from .db import SessionLocal, engine
 from .errors import register_error_handlers
-from .routers import admin, auth, cart, orders, products, qa
+from .routers import admin, auth, cart, orders, payments, products, qa
 from .services.orders import expire_overdue
 from .seed import seed_if_empty
 
@@ -45,8 +45,8 @@ async def lifespan(_: FastAPI):
 
 app = FastAPI(
     title="Commerce QA Lab API",
-    version="0.2.0",
-    description="결제·주문·재고·장애·보안 테스트용 커머스 QA 플랫폼 (2단계: 주문·재고)",
+    version="0.3.0",
+    description="결제·주문·재고·장애·보안 테스트용 커머스 QA 플랫폼 (3단계: 결제 MockPG)",
     docs_url="/api/docs",
     redoc_url=None,
     openapi_url="/api/openapi.json",
@@ -64,8 +64,10 @@ async def security_headers(request: Request, call_next):
     return response
 
 
-for r in (auth.router, products.router, cart.router, orders.router, admin.router):
+for r in (auth.router, products.router, cart.router, orders.router, payments.router, admin.router):
     app.include_router(r)
+if settings.pg_provider == "mock":
+    app.include_router(payments.mock_router)
 if not settings.is_production:  # QA-02
     app.include_router(qa.router)
 

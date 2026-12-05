@@ -9,8 +9,8 @@ from sqlalchemy.orm import Session
 
 from ..config import settings
 from ..errors import AppError
-from ..models import (CartItem, Coupon, CouponRedemption, Order, OrderItem, OrderStatusHistory,
-                      Product, StockMovement, User, utcnow)
+from ..models import (CartItem, Coupon, CouponRedemption, Order, OrderItem, OrderStatusHistory, Payment,
+                      PaymentCancel, Product, StockMovement, User, utcnow)
 from .coupons import calc_discount, check_coupon
 
 PENDING_PAYMENT = "PENDING_PAYMENT"
@@ -175,7 +175,7 @@ def expire_overdue(db: Session) -> list[str]:
 
 
 def integrity_report(db: Session) -> dict:
-    """정합성 검사 (INT-01, INT-05, INT-06). 4단계에서 결제 규칙을 추가한다."""
+    """정합성 검사 (docs/03_ERD.md INT-01~06 + 04_STATE_MACHINE.md §3 상태 매핑)."""
     issues: list[dict] = []
     ledger = dict(db.execute(select(StockMovement.product_id, func.sum(StockMovement.delta))
                              .group_by(StockMovement.product_id)).all())
@@ -196,4 +196,31 @@ def integrity_report(db: Session) -> dict:
             issues.append({"rule": "INT-05", "order_no": o.order_no, "items_amount": o.items_amount, "calculated": calc})
         if o.status == CANCELLED and held[o.id] != 0:
             issues.append({"rule": "INT-06", "order_no": o.order_no, "held": -held[o.id]})
+
+    cancels = dict(db.execute(select(PaymentCancel.payment_id, func.sum(PaymentCancel.amount))
+                              .group_by(PaymentCancel.payment_id)).all())
+    pays_by_order = defaultdict(list)
+    for p in db.scalars(select(Payment).order_by(Payment.id)):
+        pays_by_order[p.order_id].append(p)
+        if p.cancelled_amount != cancels.get(p.id, 0) or p.cancelled_amount > p.amount:
+            issues.append({"rule": "INT-03", "payment_key": p.payment_key, "cancelled_amount": p.cancelled_amount,
+                           "cancels_sum": cancels.get(p.id, 0), "amount": p.amount})
+    for o in db.scalars(select(Order).order_by(Order.id)):
+        live = [p for p in pays_by_order[o.id] if p.status != "ABORTED"]
+        if o.status in PAID_STATES and len([p for p in live if p.status in ("DONE", "PARTIAL_CANCELED")]) != 1:
+            issues.append({"rule": "INT-02", "order_no": o.order_no, "status": o.status, "live_payments": len(live)})
+        for p in live:
+            if p.amount != o.total_amount:
+                issues.append({"rule": "INT-04", "order_no": o.order_no, "total_amount": o.total_amount, "payment_amount": p.amount})
+            if o.status not in EXPECTED_ORDER_STATUS[p.status]:
+                issues.append({"rule": "STATE_MISMATCH", "order_no": o.order_no, "order_status": o.status, "payment_status": p.status})
     return {"ok": not issues, "issues": issues}
+
+
+PAID_STATES = {PAID, PARTIALLY_CANCELLED, PREPARING, SHIPPED, DELIVERED}
+# 결제 상태 → 허용되는 주문 상태 (docs/04_STATE_MACHINE.md §3)
+EXPECTED_ORDER_STATUS = {
+    "DONE": {PAID, PREPARING, SHIPPED, DELIVERED},
+    "PARTIAL_CANCELED": {PARTIALLY_CANCELLED, PREPARING, SHIPPED, DELIVERED},
+    "CANCELED": {CANCELLED},
+}

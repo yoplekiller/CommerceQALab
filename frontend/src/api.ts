@@ -11,6 +11,11 @@ export type Order = {
   order_no: string; status: string; items_amount: number; discount_amount: number; total_amount: number;
   coupon_code: string | null; expires_at: string; created_at: string; items: OrderItem[];
 };
+export type Payment = {
+  payment_key: string; status: string; amount: number; cancelled_amount: number; balance: number;
+  method: string | null; failure_code: string | null;
+};
+export type OrderDetail = Order & { payments: Payment[] };
 export type CouponQuote = { code: string; name: string; items_amount: number; discount_amount: number; total_amount: number };
 
 export class ApiError extends Error {
@@ -58,6 +63,21 @@ export const api = {
   createOrder: (coupon_code?: string) =>
     request<Order>("/orders", { method: "POST", body: JSON.stringify(coupon_code ? { coupon_code } : {}) }),
   orders: () => request<Order[]>("/orders"),
+  orderDetail: (orderNo: string) => request<OrderDetail>(`/orders/${orderNo}`),
+  // [Mock PG] 결제창 인증 흉내 → 실제 PG라면 브라우저가 PG 결제창에서 받는 값
+  mockCheckout: (order_no: string, amount: number, scenario: string) =>
+    request<{ payment_key: string; order_no: string; amount: number }>("/mock-pg/checkout", {
+      method: "POST", body: JSON.stringify({ order_no, amount, scenario }),
+    }),
+  confirmPayment: (payment_key: string, order_no: string, amount: number, idempotencyKey: string) =>
+    request<Payment>("/payments/confirm", {
+      method: "POST", body: JSON.stringify({ payment_key, order_no, amount }),
+      headers: { "Idempotency-Key": idempotencyKey },
+    }),
+  cancelPayment: (payment_key: string, reason: string, cancel_amount?: number) =>
+    request<Payment>(`/payments/${payment_key}/cancel`, {
+      method: "POST", body: JSON.stringify(cancel_amount ? { reason, cancel_amount } : { reason }),
+    }),
   cancelOrder: (orderNo: string) => request<Order>(`/orders/${orderNo}/cancel`, { method: "POST" }),
 };
 

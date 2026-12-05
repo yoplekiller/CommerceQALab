@@ -31,3 +31,6 @@ input, select { padding: 6px 8px; border: 1px solid #c8ccd1; border-radius: 6px;
 .badge.PENDING_PAYMENT { background: #fff4d6; }
 .badge.CANCELLED { background: #fde2e2; }
 .badge.PAID, .badge.DELIVERED { background: #def7e5; }
+.actions { display: flex; gap: 8px; }
+.badge.PAYMENT_FAILED { background: #fde2e2; }
+.badge.PARTIALLY_CANCELLED { background: #e8e4fb; }

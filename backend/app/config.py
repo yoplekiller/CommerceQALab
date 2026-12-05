@@ -13,6 +13,7 @@ class Settings(BaseSettings):
     qa_token: str = "local-qa-token"
     order_payment_ttl_seconds: int = 300  # 결제 대기 만료 (테스트 환경이라 5분)
     expiry_sweep_interval_seconds: int = 30
+    pg_provider: str = "mock"  # mock | toss(4단계)
 
     @property
     def is_production(self) -> bool:

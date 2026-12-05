@@ -2,9 +2,18 @@ import { useEffect, useState } from "react";
 import { api, ApiError, STATUS_LABEL, won, type Order } from "./api";
 
 const CANCELLABLE = new Set(["PENDING_PAYMENT", "PAYMENT_FAILED"]);
+const PAYABLE = CANCELLABLE;
+const REFUNDABLE = new Set(["PAID", "PARTIALLY_CANCELLED"]);
+const SCENARIOS = [
+  ["SUCCESS", "정상 승인"],
+  ["REJECT_CARD_PAYMENT", "카드 거절"],
+  ["INSUFFICIENT_BALANCE", "잔액 부족"],
+] as const;
 
 export default function OrdersPage({ onNotice }: { onNotice: (m: string) => void }) {
   const [orders, setOrders] = useState<Order[] | null>(null);
+  const [scenario, setScenario] = useState<string>("SUCCESS");
+  const [busy, setBusy] = useState<string | null>(null);
 
   const load = () => api.orders().then(setOrders).catch(() => onNotice("주문내역을 불러오지 못했습니다"));
   useEffect(() => {
@@ -22,10 +31,47 @@ export default function OrdersPage({ onNotice }: { onNotice: (m: string) => void
     load(); // 실패해도 최신 상태로 (예: 그사이 결제 만료로 이미 취소됨)
   };
 
+  const pay = async (o: Order) => {
+    setBusy(o.order_no);
+    try {
+      // 금액은 화면 값이 아니라 서버가 내려준 주문 금액. 서버가 다시 한 번 검증한다(PAY-02).
+      const auth = await api.mockCheckout(o.order_no, o.total_amount, scenario);
+      // 한 번의 '결제하기' 클릭 = 하나의 Idempotency-Key → 네트워크 재시도해도 결제 1건
+      await api.confirmPayment(auth.payment_key, auth.order_no, auth.amount, crypto.randomUUID());
+      onNotice(`주문 ${o.order_no} 결제가 완료되었습니다`);
+    } catch (err) {
+      onNotice(err instanceof ApiError ? err.message : "결제에 실패했습니다");
+    }
+    setBusy(null);
+    load();
+  };
+
+  const refund = async (o: Order) => {
+    setBusy(o.order_no);
+    try {
+      const detail = await api.orderDetail(o.order_no);
+      const payment = detail.payments.find((p) => p.status === "DONE" || p.status === "PARTIAL_CANCELED");
+      if (!payment) throw new Error("취소할 결제가 없습니다");
+      await api.cancelPayment(payment.payment_key, "고객 요청");
+      onNotice(`주문 ${o.order_no} 결제를 취소했습니다`);
+    } catch (err) {
+      onNotice(err instanceof Error ? err.message : "결제 취소에 실패했습니다");
+    }
+    setBusy(null);
+    load();
+  };
+
   if (!orders) return <p>불러오는 중…</p>;
   if (orders.length === 0) return <p data-testid="orders-empty">주문내역이 없습니다</p>;
 
   return (
+    <>
+    <label className="inline muted">
+      Mock PG 시나리오
+      <select data-testid="pg-scenario" value={scenario} onChange={(e) => setScenario(e.target.value)}>
+        {SCENARIOS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+      </select>
+    </label>
     <ul className="orders">
       {orders.map((o) => (
         <li key={o.order_no} className="card" data-testid="order-row">
@@ -40,13 +86,22 @@ export default function OrdersPage({ onNotice }: { onNotice: (m: string) => void
             {" · "}결제금액 <strong data-testid="order-total">{won(o.total_amount)}</strong>
           </p>
           {o.status === "PENDING_PAYMENT" && (
-            <p className="muted">결제 기한 {new Date(o.expires_at).toLocaleTimeString("ko-KR")} (결제는 3단계에서 추가)</p>
+            <p className="muted">결제 기한 {new Date(o.expires_at).toLocaleTimeString("ko-KR")}</p>
           )}
-          {CANCELLABLE.has(o.status) && (
-            <button data-testid="order-cancel" onClick={() => cancel(o.order_no)}>주문 취소</button>
-          )}
+          <div className="actions">
+            {PAYABLE.has(o.status) && (
+              <button data-testid="order-pay" className="primary" disabled={busy === o.order_no} onClick={() => pay(o)}>결제하기</button>
+            )}
+            {CANCELLABLE.has(o.status) && (
+              <button data-testid="order-cancel" onClick={() => cancel(o.order_no)}>주문 취소</button>
+            )}
+            {REFUNDABLE.has(o.status) && (
+              <button data-testid="order-refund" disabled={busy === o.order_no} onClick={() => refund(o)}>결제 취소(환불)</button>
+            )}
+          </div>
         </li>
       ))}
     </ul>
+    </>
   );
 }

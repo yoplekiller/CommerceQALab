@@ -43,7 +43,9 @@ stateDiagram-v2
 
 ## 2. 결제 (payments.status)
 
-토스페이먼츠 Payment 객체의 `status` 값과 이름을 맞춘다. **3단계 착수 시 공식 문서에서 값 목록을 다시 확인한다.**
+토스페이먼츠 Payment 객체의 `status` 값과 이름을 맞춘다. **4단계(토스 연동) 착수 시 공식 문서에서 값 목록을 다시 확인한다.**
+
+3단계 구현: 우리 `payments` 테이블에는 승인 시도 결과만 저장하므로 `DONE` · `ABORTED` · `PARTIAL_CANCELED` · `CANCELED` 네 가지만 쓴다. `READY`(결제창 인증 완료, 승인 전)는 Mock PG 쪽 `mock_pg_transactions`에만 있다.
 
 ```mermaid
 stateDiagram-v2

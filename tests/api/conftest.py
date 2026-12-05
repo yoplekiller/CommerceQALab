@@ -154,3 +154,28 @@ def stock_of(name: str) -> int:
 def assert_integrity() -> None:
     report = qa("GET", "/integrity").json()
     assert report == {"ok": True, "issues": []}, report
+
+
+# ───────────── 3단계 도우미 ─────────────
+def checkout(order_no: str, amount: int, scenario: str = "SUCCESS") -> str:
+    """Mock PG 결제창 인증 → payment_key"""
+    r = requests.post(f"{API}/api/mock-pg/checkout", json={"order_no": order_no, "amount": amount, "scenario": scenario}, timeout=10)
+    assert r.status_code == 200, r.text
+    return r.json()["payment_key"]
+
+
+def confirm(client: Client, payment_key: str, order_no: str, amount: int, key: str | None = None) -> requests.Response:
+    headers = {"Idempotency-Key": key or f"idem-{uuid.uuid4().hex}"}
+    return client.post("/api/payments/confirm", json={"payment_key": payment_key, "order_no": order_no, "amount": amount}, headers=headers)
+
+
+def pay(client: Client, order: dict, scenario: str = "SUCCESS") -> requests.Response:
+    pk = checkout(order["order_no"], order["total_amount"], scenario)
+    return confirm(client, pk, order["order_no"], order["total_amount"])
+
+
+def paid_order(client: Client, items: dict[str, int], coupon: str | None = None) -> tuple[dict, str]:
+    order = place_order(client, items, coupon)
+    r = pay(client, order)
+    assert r.status_code == 200, r.text
+    return order, r.json()["payment_key"]

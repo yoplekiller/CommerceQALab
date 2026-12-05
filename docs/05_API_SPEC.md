@@ -126,13 +126,38 @@ Order 응답:
 
 ---
 
+## 3단계 (구현됨)
+
+### 결제 흐름
+```
+1) POST /api/orders                → order_no, total_amount
+2) POST /api/mock-pg/checkout      → payment_key        (실제 PG라면 브라우저의 결제창)
+3) POST /api/payments/confirm      → 결제 승인 (Idempotency-Key 필수)
+```
+
+| Method | Path | 인증 | 요청 | 응답 |
+|---|---|---|---|---|
+| POST | `/api/mock-pg/checkout` | - | `{order_no, amount, scenario}` scenario=`SUCCESS`·`REJECT_CARD_PAYMENT`·`INSUFFICIENT_BALANCE` | `200 {payment_key, order_no, amount}` (`PG_PROVIDER=mock`일 때만 존재) |
+| POST | `/api/payments/confirm` | 필요 + `Idempotency-Key` | `{payment_key, order_no, amount}` | `200 Payment` · 400 `IDEMPOTENCY_KEY_REQUIRED` / `AMOUNT_MISMATCH` / `PAYMENT_DECLINED`(detail.pg_code) / `PG_ERROR` · 409 `ALREADY_PAID` / `ORDER_EXPIRED` / `ORDER_NOT_PAYABLE` / `IDEMPOTENCY_IN_PROGRESS` · 422 `IDEMPOTENCY_KEY_REUSED` · 404(남의 주문) · 500 `PAYMENT_ROLLED_BACK`(DB 반영 실패 → 망취소) |
+| POST | `/api/payments/{payment_key}/cancel` | 주문 주인 또는 admin | `{reason, cancel_amount?}` (생략 = 남은 금액 전체) | `200 Payment` · 400 `CANCEL_AMOUNT_EXCEEDS_BALANCE`(detail: balance·requested) · 409 `NOT_CANCELLABLE` · 404 |
+
+Payment 응답:
+```json
+{ "payment_key": "mock_...", "provider": "MOCK", "status": "PARTIAL_CANCELED",
+  "amount": 89000, "cancelled_amount": 30000, "balance": 59000,
+  "method": "CARD", "failure_code": null, "approved_at": "2026-12-05T03:55:42Z" }
+```
+
+- 같은 `Idempotency-Key` 재요청 시 응답 헤더 `Idempotent-Replayed: true`
+- `GET /api/orders/{order_no}` 응답에 `payments[]` 추가
+- `GET /api/qa/integrity`: INT-01~06 + `STATE_MISMATCH`
+
+---
+
 ## 이후 단계 (예정)
 
 | 단계 | Method | Path | 설명 |
 |---|---|---|---|
-| 3 | POST | `/api/payments/confirm` | 승인 (`Idempotency-Key` 헤더) |
-| 3 | POST | `/api/payments/{payment_key}/cancel` | 전체/부분 취소 `{cancel_amount?, reason}` |
 | 4 | POST | `/api/webhooks/toss` | 토스 웹훅 수신 |
-| 4 | GET | `/api/qa/integrity` | 결제 규칙(INT-02~04) 추가 |
 | 5 | GET/PUT | `/api/qa/faults`, `/api/qa/faults/{key}` | 장애 모드 조회·설정 |
 | 5 | POST | `/api/qa/faults/reset` | 장애 모드 전체 해제 |

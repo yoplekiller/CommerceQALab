@@ -1,6 +1,8 @@
 # 03. DB ERD
 
-> 구현됨: 1단계 `users` `products` `cart_items` · 2단계 `coupons` `coupon_redemptions` `orders` `order_items` `order_status_history` `stock_movements` (Alembic `0001`). 나머지는 해당 단계에서 추가한다.
+> 구현됨: 1단계 `users` `products` `cart_items` · 2단계 `coupons` `coupon_redemptions` `orders` `order_items` `order_status_history` `stock_movements` (Alembic `0001`) · 3단계 `payments` `payment_cancels` `idempotency_keys` `mock_pg_transactions` (`0002`). 나머지는 해당 단계에서 추가한다.
+>
+> `idempotency_keys(user_id, key UK, endpoint, request_hash, status_code, response_body)` — 승인 요청 재생용. `mock_pg_transactions` — Mock PG **쪽** 데이터(외부 시스템 흉내)라 우리 결제 테이블과 분리. `payments`에 `failure_code`(거절 사유) 추가, `idempotency_key` 컬럼은 별도 테이블로 대체.
 
 ```mermaid
 erDiagram
@@ -137,7 +139,7 @@ erDiagram
   }
 ```
 
-## 정합성 규칙 (4단계 정합성 검사 API의 기준)
+## 정합성 규칙 (`GET /api/qa/integrity`, 3단계에서 전부 구현)
 
 | ID | 규칙 |
 |---|---|

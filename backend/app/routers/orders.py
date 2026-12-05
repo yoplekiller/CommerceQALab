@@ -4,7 +4,7 @@ from sqlalchemy.orm import Session
 
 from ..db import get_db
 from ..errors import AppError
-from ..models import CartItem, Order, OrderStatusHistory, User
+from ..models import CartItem, Order, OrderStatusHistory, Payment, User
 from ..schemas import CouponQuoteOut, CouponValidateIn, OrderCreateIn, OrderDetailOut, OrderOut
 from ..security import get_current_user
 from ..services import orders as svc
@@ -20,7 +20,8 @@ def order_out(order: Order, db: Session | None = None, detail: bool = False):
         return OrderOut(**data)
     history = db.scalars(select(OrderStatusHistory).where(OrderStatusHistory.order_id == order.id)
                          .order_by(OrderStatusHistory.id)).all()
-    return OrderDetailOut(**data, history=history)
+    payments = db.scalars(select(Payment).where(Payment.order_id == order.id).order_by(Payment.id)).all()
+    return OrderDetailOut(**data, history=history, payments=payments)
 
 
 @router.post("/api/coupons/validate", response_model=CouponQuoteOut)
