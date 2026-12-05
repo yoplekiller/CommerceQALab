@@ -113,7 +113,7 @@ def test_clock_skew_tolerance_and_limit():
     if os.getenv("JWT_SECRET") and os.getenv("JWT_SECRET") != secret:
         pytest.skip("서버 JWT_SECRET을 알 수 없는 환경")
     now = datetime.now(timezone.utc)
-    make = lambda **kw: jwt.encode({"sub": "2", "role": "customer", **kw}, secret, algorithm="HS256")  # noqa: E731
+    make = lambda **kw: jwt.encode({"sub": "2", "role": "customer", "ver": 0, **kw}, secret, algorithm="HS256")  # noqa: E731
     assert Client(make(iat=now + timedelta(seconds=5), exp=now + timedelta(minutes=5))).get("/api/auth/me").status_code == 200
     assert_error(Client(make(iat=now + timedelta(minutes=10), exp=now + timedelta(minutes=20))).get("/api/auth/me"), 401)
     assert_error(Client(make(iat=now - timedelta(hours=2), exp=now - timedelta(minutes=5))).get("/api/auth/me"), 401)

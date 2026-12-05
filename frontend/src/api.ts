@@ -14,6 +14,7 @@ export type Order = {
 export type Payment = {
   payment_key: string; status: string; amount: number; cancelled_amount: number; balance: number;
   method: string | null; failure_code: string | null;
+  cancels: { amount: number; reason: string; created_at: string }[];
 };
 export type OrderDetail = Order & { payments: Payment[] };
 export type Fault = {
@@ -53,6 +54,7 @@ export const api = {
     request<{ access_token: string }>("/auth/login", { method: "POST", body: JSON.stringify({ email, password }) }),
   register: (email: string, password: string) =>
     request<User>("/auth/register", { method: "POST", body: JSON.stringify({ email, password }) }),
+  logout: () => request<null>("/auth/logout", { method: "POST" }),
   me: () => request<User>("/auth/me"),
   products: (params: Record<string, string>) =>
     request<ProductPage>(`/products?${new URLSearchParams(params)}`),

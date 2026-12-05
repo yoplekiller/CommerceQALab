@@ -12,7 +12,7 @@ pytestmark = pytest.mark.usefixtures("fresh", "clean_faults")
 @pytest.mark.req("QA-06")
 def test_all_faults_disabled_by_default():
     items = qa("GET", "/faults").json()
-    assert len(items) == 11
+    assert len(items) == 14  # 5단계 11종 + 6단계 취약 모드 3종
     assert not any(f["enabled"] for f in items)
 
 

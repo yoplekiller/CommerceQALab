@@ -168,6 +168,13 @@ class PaymentCancelIn(BaseModel):
     reason: str = Field(min_length=1, max_length=200)
 
 
+class PaymentCancelOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    amount: int
+    reason: str  # 사용자 입력 그대로 (출력 이스케이프는 화면 책임, SEC-02)
+    created_at: datetime
+
+
 class PaymentOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
     payment_key: str
@@ -179,6 +186,7 @@ class PaymentOut(BaseModel):
     method: str | None
     failure_code: str | None
     approved_at: datetime | None
+    cancels: list[PaymentCancelOut] = []
 
 
 OrderDetailOut.model_rebuild()

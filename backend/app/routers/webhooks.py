@@ -48,7 +48,9 @@ async def mock_pg_webhook(request: Request, x_mock_signature: str | None = Heade
         raise AppError(401, "INVALID_SIGNATURE", "웹훅 서명이 올바르지 않습니다")
     try:
         event = json.loads(body)
-        assert isinstance(event.get("event_id"), str)
+        # assert로 검증하면 python -O 실행 시 검사가 통째로 사라진다 (Bandit B101, 6단계에서 수정)
+        if not isinstance(event.get("event_id"), str):
+            raise ValueError("event_id")
     except Exception:
         raise AppError(400, "BAD_REQUEST", "웹훅 형식이 올바르지 않습니다")
     return await run_in_threadpool(_process, event)

@@ -19,7 +19,8 @@ export default function App() {
     api.me().then(setUser).catch(() => setToken(null)).finally(() => setChecking(false));
   }, []);
 
-  const logout = () => {
+  const logout = async () => {
+    await api.logout().catch(() => undefined); // 서버에서 토큰 폐기 (AUTH-06). 실패해도 로컬 토큰은 지운다
     setToken(null);
     setUser(null);
     setView("products");

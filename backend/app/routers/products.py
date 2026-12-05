@@ -1,9 +1,10 @@
 from typing import Literal
 
 from fastapi import APIRouter, Depends, Query
-from sqlalchemy import func, select
+from sqlalchemy import func, select, text
 from sqlalchemy.orm import Session
 
+from .. import faults
 from ..db import get_db
 from ..errors import AppError
 from ..models import Product
@@ -40,6 +41,13 @@ def list_products(
 ):
     if min_price is not None and max_price is not None and min_price > max_price:
         raise AppError(422, "VALIDATION_ERROR", "min_price는 max_price보다 클 수 없습니다")
+
+    if q and faults.enabled("vuln.sqli_search"):
+        # [취약 모드 SEC-06] 데모 전용: 입력을 SQL 문자열에 그대로 이어붙인다. 기본 꺼짐, 운영에서는 동작 안 함.
+        sql = ("SELECT id, name, category, price, stock FROM products "  # nosec B608 - 의도적 취약 모드
+               f"WHERE is_active = true AND name ILIKE '%{q}%' ORDER BY id")
+        rows = [dict(r._mapping) for r in db.execute(text(sql))]
+        return ProductPage(items=rows, page=1, size=max(len(rows), 1), total=len(rows))
 
     cond = [Product.is_active.is_(True)]
     if q and q.strip():

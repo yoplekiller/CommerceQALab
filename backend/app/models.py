@@ -17,7 +17,18 @@ class User(Base):
     email: Mapped[str] = mapped_column(String(254), unique=True, index=True)
     password_hash: Mapped[str] = mapped_column(String(100))
     role: Mapped[str] = mapped_column(String(20), default="customer")
+    # 로그아웃 시 +1 → 이전에 발급한 토큰(ver 불일치) 전부 무효 (AUTH-06)
+    token_version: Mapped[int] = mapped_column(default=0, server_default="0")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class LoginAttempt(Base):
+    """로그인 실패 횟수·잠금 (AUTH-06). 없는 이메일도 똑같이 기록·잠금 → 잠금 여부로 계정 존재가 드러나지 않는다."""
+    __tablename__ = "login_attempts"
+
+    email: Mapped[str] = mapped_column(String(254), primary_key=True)
+    failed_count: Mapped[int] = mapped_column(default=0)
+    locked_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
 
 class Product(Base):
@@ -172,6 +183,7 @@ class Payment(Base):
     approved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
+    cancels: Mapped[list["PaymentCancel"]] = relationship(order_by="PaymentCancel.id", viewonly=True)
     @property
     def balance(self) -> int:
         return self.amount - self.cancelled_amount

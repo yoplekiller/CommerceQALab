@@ -192,6 +192,19 @@ HTTP 장애 응답: `{"code": "...", "message": "[장애 주입] ...", "detail":
 
 ---
 
+## 6단계 (구현됨) — 보안
+
+| Method | Path | 설명 |
+|---|---|---|
+| POST | `/api/auth/login` | (변경) 연속 5회 실패 → 429 `ACCOUNT_LOCKED` `{detail: {retry_after_seconds}}`, 잠금 중엔 맞는 비밀번호도 거부 |
+| POST | `/api/auth/logout` | 204. 이 사용자의 기존 토큰 전부 무효 (토큰의 `ver` ≠ DB `token_version` → 401) |
+| GET | `/api/orders/{order_no}` | (변경) 결제 응답에 `cancels: [{amount, reason, created_at}]` 추가 |
+| POST | `/api/qa/login-attempts/expire?email=` | 로그인 잠금 시간을 과거로 당김 (QA) |
+
+취약 모드 3종 추가(장애 관리 API로 토글): `vuln.sqli_search`, `vuln.idor_orders`, `vuln.no_login_lockout`.
+
+---
+
 ## 이후 단계 (예정)
 
 | 단계 | Method | Path | 설명 |

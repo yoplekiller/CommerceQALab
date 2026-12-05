@@ -46,6 +46,12 @@ jobs:
           npx playwright install --with-deps chromium
           npx playwright test
 
+      - name: Security scan - ZAP baseline (passive)
+        if: success() || failure()
+        run: |
+          chmod 777 .zap
+          docker run --rm --network commerceqalab_default -v "$PWD/.zap:/zap/wrk:rw" ghcr.io/zaproxy/zaproxy:stable             zap-baseline.py -t http://web -c rules.tsv -r zap-report.html -J zap-report.json
+
       - name: API logs on failure
         if: failure()
         run: docker compose logs api
@@ -58,6 +64,14 @@ jobs:
           path: allure-results
           if-no-files-found: ignore
 
+      - name: Upload ZAP report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: zap-report
+          path: .zap/zap-report.*
+          if-no-files-found: ignore
+
       - name: Upload Playwright report
         if: always()
         uses: actions/upload-artifact@v4
@@ -66,4 +80,30 @@ jobs:
           path: |
             tests/e2e/playwright-report
             tests/e2e/test-results
+          if-no-files-found: ignore
+
+  security-scan:
+    # 정적 분석·의존성 취약점 (스택 불필요 → 테스트 잡과 병렬)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Bandit (Python SAST)
+        run: |
+          pip install bandit pip-audit
+          bandit -r backend/app -f txt -o bandit-report.txt || (cat bandit-report.txt; exit 1)
+      - name: pip-audit (Python 의존성 CVE)
+        run: pip-audit -r backend/requirements.txt
+      - name: npm audit (프론트 의존성 CVE)
+        working-directory: frontend
+        run: npm ci && npm audit --audit-level=high
+      - name: Upload Bandit report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: bandit-report
+          path: bandit-report.txt
           if-no-files-found: ignore

@@ -1,0 +1,3 @@
+# ZAP baseline 예외 규칙: <규칙ID>\t<IGNORE|WARN|FAIL>\t<근거>. 여기 없는 경고는 CI 실패
+10049	IGNORE	(Storable and Cacheable) 공개 정적 파일(해시 파일명 JS/CSS, index.html)이라 캐시돼도 민감정보 없음. API 응답은 별도
+10109	IGNORE	(Modern Web Application) 정보성 — SPA라 전통 스파이더가 못 훑는다는 안내. 보안 결함 아님

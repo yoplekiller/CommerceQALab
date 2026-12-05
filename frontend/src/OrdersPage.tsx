@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { api, ApiError, STATUS_LABEL, won, type Order } from "./api";
+import { api, ApiError, STATUS_LABEL, won, type Order, type OrderDetail } from "./api";
 
 const CANCELLABLE = new Set(["PENDING_PAYMENT", "PAYMENT_FAILED"]);
 const PAYABLE = CANCELLABLE;
@@ -14,6 +14,20 @@ export default function OrdersPage({ onNotice }: { onNotice: (m: string) => void
   const [orders, setOrders] = useState<Order[] | null>(null);
   const [scenario, setScenario] = useState<string>("SUCCESS");
   const [busy, setBusy] = useState<string | null>(null);
+  const [details, setDetails] = useState<Record<string, OrderDetail>>({});
+
+  const toggleDetail = async (orderNo: string) => {
+    if (details[orderNo]) {
+      const { [orderNo]: _, ...rest } = details;
+      return setDetails(rest);
+    }
+    try {
+      const d = await api.orderDetail(orderNo);
+      setDetails((prev) => ({ ...prev, [orderNo]: d }));
+    } catch (err) {
+      onNotice(err instanceof ApiError ? err.message : "상세를 불러오지 못했습니다");
+    }
+  };
 
   const load = () => api.orders().then(setOrders).catch(() => onNotice("주문내역을 불러오지 못했습니다"));
   useEffect(() => {
@@ -98,7 +112,26 @@ export default function OrdersPage({ onNotice }: { onNotice: (m: string) => void
             {REFUNDABLE.has(o.status) && (
               <button data-testid="order-refund" disabled={busy === o.order_no} onClick={() => refund(o)}>결제 취소(환불)</button>
             )}
+            <button data-testid="order-detail-toggle" onClick={() => toggleDetail(o.order_no)}>
+              {details[o.order_no] ? "상세 닫기" : "결제 상세"}
+            </button>
           </div>
+          {details[o.order_no] && (
+            <div data-testid="order-detail" className="muted">
+              {details[o.order_no].payments.length === 0 && <p>결제 내역 없음</p>}
+              {details[o.order_no].payments.map((p) => (
+                <div key={p.payment_key}>
+                  <p>결제 {won(p.amount)} · {p.status} · 잔액 {won(p.balance)}</p>
+                  <ul>
+                    {/* 사유는 사용자 입력 — React가 텍스트로 이스케이프한다 (SEC-02: raw HTML 삽입 금지) */}
+                    {p.cancels.map((c, i) => (
+                      <li key={i} data-testid="refund-history">환불 {won(c.amount)} · <span data-testid="refund-reason">{c.reason}</span></li>
+                    ))}
+                  </ul>
+                </div>
+              ))}
+            </div>
+          )}
         </li>
       ))}
     </ul>

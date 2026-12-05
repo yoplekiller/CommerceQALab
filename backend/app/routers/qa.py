@@ -10,7 +10,7 @@ from sqlalchemy.orm import Session
 from ..config import settings
 from ..db import get_db
 from ..errors import AppError
-from ..models import (CartItem, Coupon, MockPgTransaction, Order, OrderStatusHistory, Product, StockMovement, User,
+from ..models import (CartItem, LoginAttempt, Coupon, MockPgTransaction, Order, OrderStatusHistory, Product, StockMovement, User,
                       WebhookEvent, utcnow)
 from ..seed import reset_and_seed
 from ..services import orders as svc
@@ -78,6 +78,17 @@ def qa_expire_now(order_no: str, db: Session = Depends(get_db)):
     order.expires_at = utcnow() - timedelta(seconds=1)
     db.commit()
     return order_out(order)
+
+
+@router.post("/login-attempts/expire")
+def qa_expire_login_lock(email: str, db: Session = Depends(get_db)):
+    """로그인 잠금 시간을 과거로 당긴다 (5분을 기다리지 않고 잠금 해제 시나리오 테스트)."""
+    row = db.get(LoginAttempt, email.lower())
+    if row is None:
+        raise AppError(404, "NOT_FOUND", "로그인 시도 기록 없음")
+    row.locked_until = utcnow() - timedelta(seconds=1) if row.locked_until else None
+    db.commit()
+    return {"email": row.email, "failed_count": row.failed_count}
 
 
 @router.post("/jobs/expire-orders")

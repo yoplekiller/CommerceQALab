@@ -34,7 +34,8 @@ def create_access_token(user: User) -> str:
     now = datetime.now(timezone.utc)
     payload = {
         "sub": str(user.id),
-        "role": user.role,
+        "role": user.role,  # 참고용. 권한 판단은 항상 DB의 role로 한다
+        "ver": user.token_version,
         "iat": now,
         "exp": now + timedelta(minutes=settings.jwt_expire_minutes),
     }
@@ -56,10 +57,11 @@ def get_current_user(
         payload = jwt.decode(cred.credentials, settings.jwt_secret, algorithms=[ALGORITHM],
                              leeway=CLOCK_SKEW_LEEWAY_SECONDS)
         user_id = int(payload["sub"])
+        ver = int(payload["ver"])
     except (jwt.PyJWTError, KeyError, ValueError):
         raise _unauthorized("유효하지 않거나 만료된 토큰입니다")
     user = db.get(User, user_id)
-    if user is None:
+    if user is None or user.token_version != ver:  # 로그아웃으로 폐기된 토큰
         raise _unauthorized("유효하지 않거나 만료된 토큰입니다")
     return user
 

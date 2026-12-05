@@ -1,6 +1,8 @@
+from pydantic import field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
-DEFAULT_JWT_SECRET = "local-dev-secret-change-me-0123456789"
+# 로컬 개발 기본값. production에서 이 값이면 기동을 거부한다(아래) → Bandit B105 검토 완료
+DEFAULT_JWT_SECRET = "local-dev-secret-change-me-0123456789"  # nosec B105
 
 
 class Settings(BaseSettings):
@@ -16,6 +18,16 @@ class Settings(BaseSettings):
     pg_provider: str = "mock"  # mock | toss(4단계)
     mock_pg_webhook_url: str = "http://localhost:8000/api/webhooks/mock-pg"  # 빈 값이면 웹훅 끔
     mock_pg_webhook_secret: str = "local-webhook-secret"
+    login_max_failures: int = 5  # 연속 실패 N회 → 잠금 (AUTH-06)
+    login_lock_seconds: int = 300
+
+    @field_validator("mock_pg_webhook_url")
+    @classmethod
+    def _http_only(cls, v: str) -> str:
+        # urlopen은 file:// 등도 열 수 있다 → http(s)만 허용 (Bandit B310)
+        if v and not v.startswith(("http://", "https://")):
+            raise ValueError("mock_pg_webhook_url은 http(s)만 허용")
+        return v
 
     @property
     def is_production(self) -> bool:

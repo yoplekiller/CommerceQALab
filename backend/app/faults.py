@@ -29,6 +29,9 @@ CATALOG: dict[str, tuple[str, str, dict[str, Any]]] = {
     "webhook.duplicate": ("웹훅", "같은 웹훅을 여러 번 전송", {"times": 3}),
     "webhook.drop": ("웹훅", "웹훅 전송 누락", {}),
     "webhook.delay": ("웹훅", "웹훅 지연 전송", {"delay_ms": 3000}),
+    "vuln.sqli_search": ("보안·취약", "[취약 모드] 상품 검색어를 SQL 문자열에 그대로 이어붙임 → SQL Injection", {}),
+    "vuln.idor_orders": ("보안·취약", "[취약 모드] 주문 상세에서 주인 확인 생략 → 남의 주문 조회(IDOR)", {}),
+    "vuln.no_login_lockout": ("보안·취약", "[취약 모드] 로그인 실패 잠금 끔 → 무차별 대입 가능", {}),
     "stock.unsafe_reservation": ("재고·취약", "[취약 모드] 잠금 없이 재고 차감 + 지연 → 동시 주문 시 초과 판매", {"delay_ms": 300}),
 }
 EXCLUDED_PREFIXES = ("/api/qa", "/api/admin/faults", "/api/health", "/api/webhooks")
@@ -121,7 +124,7 @@ def reset_all() -> None:
 def _match(params: dict, request: Request) -> bool:
     return (request.url.path.startswith(params["path_prefix"])
             and params["method"] in ("*", request.method)
-            and random.random() < params["probability"])
+            and random.random() < params["probability"])  # nosec B311 - 장애 발생 확률용, 보안 용도 아님
 
 
 async def http_fault_middleware(request: Request, call_next):

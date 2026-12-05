@@ -2,6 +2,7 @@ from fastapi import APIRouter, Depends
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from .. import faults
 from ..db import get_db
 from ..errors import AppError
 from ..models import CartItem, Order, OrderStatusHistory, Payment, User
@@ -48,7 +49,10 @@ def my_orders(user: User = Depends(get_current_user), db: Session = Depends(get_
 
 @router.get("/api/orders/{order_no}", response_model=OrderDetailOut)
 def my_order(order_no: str, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
-    order = db.scalar(select(Order).where(Order.order_no == order_no, Order.user_id == user.id))
+    cond = [Order.order_no == order_no]
+    if not faults.enabled("vuln.idor_orders"):  # [취약 모드 SEC-06] 켜면 주인 확인을 건너뜀
+        cond.append(Order.user_id == user.id)
+    order = db.scalar(select(Order).where(*cond))
     if order is None:
         raise AppError(404, "NOT_FOUND", "주문을 찾을 수 없습니다")
     return order_out(order, db, detail=True)

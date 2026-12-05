@@ -61,7 +61,8 @@ def send_webhook(tx: MockPgTransaction) -> None:
             req = urllib.request.Request(settings.mock_pg_webhook_url, data=body, method="POST",
                                          headers={"Content-Type": "application/json", "X-Mock-Signature": sign(body)})
             try:
-                urllib.request.urlopen(req, timeout=10).read()
+                # URL은 사용자 입력이 아니라 설정값이고, config에서 http(s)만 허용하도록 검증한다
+                urllib.request.urlopen(req, timeout=10).read()  # nosec B310
             except Exception as e:  # 실제 PG는 재시도하지만 Mock은 기록만 (누락 시 대사로 복구)
                 log.warning("webhook delivery failed: %s", e)
 

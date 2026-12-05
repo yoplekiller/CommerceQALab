@@ -1,10 +1,10 @@
-"""1단계 보안 기본 검증. 6단계에서 페이로드 세트를 확장한다."""
+"""보안 기본 검증 (1단계) — 6단계에서 페이로드를 payloads.py로 모아 확장. 추가 대상은 test_security_injection.py."""
+import uuid
+
 import pytest
 
 from conftest import assert_error
-
-SQLI = ["' OR '1'='1", "'; DROP TABLE products; --", "\" OR 1=1 --", "1' UNION SELECT email, password_hash FROM users --"]
-XSS = ["<script>alert(1)</script>", "\"><img src=x onerror=alert(1)>"]
+from payloads import SQLI, XSS
 
 
 @pytest.mark.req("SEC-01")
@@ -21,7 +21,10 @@ def test_sqli_in_search_is_treated_as_text(anon, payload):
 @pytest.mark.security
 @pytest.mark.parametrize("payload", SQLI)
 def test_sqli_in_login(anon, payload):
-    assert_error(anon.post("/api/auth/login", json={"email": "user1@example.com", "password": payload}), 401)
+    # 페이로드마다 다른(없는) 계정 — 같은 계정이면 5회째부터 로그인 잠금(AUTH-06)이 걸려 429가 된다
+    email = f"sqli-{uuid.uuid4().hex[:8]}@example.com"
+    assert_error(anon.post("/api/auth/login", json={"email": email, "password": payload[:64]}), 401)
+    assert_error(anon.post("/api/auth/login", json={"email": "user1@example.com' --", "password": "x"}), 422)
 
 
 @pytest.mark.req("SEC-01")

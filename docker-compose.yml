@@ -1,3 +1,5 @@
+name: commerceqalab  # 네트워크 이름 고정(commerceqalab_default) — ZAP 스캔 컨테이너가 붙는다
+
 services:
   db:
     image: postgres:16-alpine

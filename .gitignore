@@ -10,3 +10,8 @@ allure-report/
 test-results/
 playwright-report/
 .pytest_cache/
+
+# ZAP 스캔 결과 (rules.tsv만 커밋)
+.zap/*
+!.zap/rules.tsv
+zap/
