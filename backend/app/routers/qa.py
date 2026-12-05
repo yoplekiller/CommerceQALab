@@ -1,15 +1,19 @@
 """QA 전용 API. APP_ENV=production이면 라우터 자체를 등록하지 않는다(main.py) + 토큰 검사."""
 import hmac
+from datetime import timedelta
 
 from fastapi import APIRouter, Depends, Header
+from pydantic import BaseModel, Field
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from ..config import settings
 from ..db import get_db
 from ..errors import AppError
-from ..models import CartItem, Product, User
+from ..models import CartItem, Coupon, Order, OrderStatusHistory, Product, StockMovement, User, utcnow
 from ..seed import reset_and_seed
+from ..services import orders as svc
+from .orders import order_out
 
 
 def require_qa_token(x_qa_token: str | None = Header(None)) -> None:
@@ -20,6 +24,10 @@ def require_qa_token(x_qa_token: str | None = Header(None)) -> None:
 router = APIRouter(prefix="/api/qa", tags=["qa"], dependencies=[Depends(require_qa_token)])
 
 
+class StatusIn(BaseModel):
+    status: str = Field(max_length=30)
+
+
 @router.post("/reset")
 def reset():
     return reset_and_seed()
@@ -27,11 +35,58 @@ def reset():
 
 @router.get("/status")
 def status(db: Session = Depends(get_db)):
+    count = lambda m: db.scalar(select(func.count()).select_from(m))  # noqa: E731
     return {
         "env": settings.app_env,
         "counts": {
-            "users": db.scalar(select(func.count()).select_from(User)),
-            "products": db.scalar(select(func.count()).select_from(Product)),
-            "cart_items": db.scalar(select(func.count()).select_from(CartItem)),
+            "users": count(User), "products": count(Product), "cart_items": count(CartItem),
+            "coupons": count(Coupon), "orders": count(Order),
         },
     }
+
+
+@router.get("/integrity")
+def integrity(db: Session = Depends(get_db)):
+    return svc.integrity_report(db)
+
+
+@router.post("/orders/{order_no}/transition")
+def qa_transition(order_no: str, body: StatusIn, db: Session = Depends(get_db)):
+    """상태 머신을 그대로 거치는 전이 (3단계 결제 연동 전까지 결제 결과를 대신한다)."""
+    order = svc.lock_order(db, order_no)
+    svc.transition(db, order, body.status, "QA_TRANSITION")
+    db.commit()
+    return order_out(order)
+
+
+@router.post("/orders/{order_no}/force-status")
+def qa_force_status(order_no: str, body: StatusIn, db: Session = Depends(get_db)):
+    """테스트 준비용: 규칙·부수효과 없이 상태만 바꾼다. 이력에 FORCED로 남긴다."""
+    if body.status not in svc.ALL_STATUSES:
+        raise AppError(400, "UNKNOWN_STATUS", f"알 수 없는 상태: {body.status}")
+    order = svc.lock_order(db, order_no)
+    db.add(OrderStatusHistory(order_id=order.id, from_status=order.status, to_status=body.status, reason="QA_FORCED"))
+    order.status = body.status
+    db.commit()
+    return order_out(order)
+
+
+@router.post("/orders/{order_no}/expire-now")
+def qa_expire_now(order_no: str, db: Session = Depends(get_db)):
+    """결제 기한을 과거로 당긴다 (5분을 기다리지 않고 만료 시나리오 테스트)."""
+    order = svc.lock_order(db, order_no)
+    order.expires_at = utcnow() - timedelta(seconds=1)
+    db.commit()
+    return order_out(order)
+
+
+@router.post("/jobs/expire-orders")
+def qa_run_expiry(db: Session = Depends(get_db)):
+    """결제 만료 배치를 즉시 1회 실행한다 (원래는 주기적으로 자동 실행)."""
+    return {"expired": svc.expire_overdue(db)}
+
+
+@router.get("/stock-movements/{product_id}")
+def qa_stock_movements(product_id: int, db: Session = Depends(get_db)):
+    rows = db.scalars(select(StockMovement).where(StockMovement.product_id == product_id).order_by(StockMovement.id))
+    return [{"delta": m.delta, "reason": m.reason, "order_id": m.order_id, "memo": m.memo} for m in rows]

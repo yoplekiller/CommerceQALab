@@ -24,3 +24,10 @@ input, select { padding: 6px 8px; border: 1px solid #c8ccd1; border-radius: 6px;
 .muted { color: #6a737d; font-size: 13px; }
 .error { color: #c62828; }
 .notice { background: #e8f0fe; border: 1px solid #b6cdfb; padding: 8px 12px; border-radius: 6px; margin-bottom: 12px; cursor: pointer; }
+.checkout { display: flex; gap: 8px; align-items: center; justify-content: flex-end; margin: 12px 0; }
+.orders { list-style: none; padding: 0; display: flex; flex-direction: column; gap: 12px; }
+.order-head { display: flex; justify-content: space-between; align-items: center; }
+.badge { padding: 2px 8px; border-radius: 10px; font-size: 12px; background: #eef1f4; }
+.badge.PENDING_PAYMENT { background: #fff4d6; }
+.badge.CANCELLED { background: #fde2e2; }
+.badge.PAID, .badge.DELIVERED { background: #def7e5; }

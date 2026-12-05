@@ -1,6 +1,6 @@
 # 03. DB ERD
 
-> 1단계에서 만드는 테이블: `users`, `products`, `cart_items`. 나머지는 해당 단계에서 추가한다.
+> 구현됨: 1단계 `users` `products` `cart_items` · 2단계 `coupons` `coupon_redemptions` `orders` `order_items` `order_status_history` `stock_movements` (Alembic `0001`). 나머지는 해당 단계에서 추가한다.
 
 ```mermaid
 erDiagram
@@ -15,6 +15,9 @@ erDiagram
   products ||--o{ stock_movements : changes
   orders ||--o{ stock_movements : causes
   coupons ||--o{ orders : applied_to
+  coupons ||--o{ coupon_redemptions : redeemed
+  users ||--o{ coupon_redemptions : uses
+  orders ||--o| coupon_redemptions : records
   orders ||--o{ order_status_history : logs
 
   users {
@@ -44,10 +47,21 @@ erDiagram
     int id PK
     string code UK
     string type "FIXED|PERCENT"
+    string name
     int value
+    int max_discount "PERCENT 상한"
     int min_order_amount
     datetime expires_at
-    int usage_limit
+    int usage_limit "NULL=무제한"
+    int used_count "CHECK <= usage_limit"
+    bool is_active
+  }
+  coupon_redemptions {
+    int id PK
+    int user_id FK "UK(user_id, coupon_id)"
+    int coupon_id FK
+    int order_id FK "UK"
+    datetime created_at
   }
   orders {
     int id PK
@@ -111,7 +125,8 @@ erDiagram
     int product_id FK
     int order_id FK
     int delta "+복구 / -차감"
-    string reason "RESERVE|RELEASE|ADJUST"
+    string reason "INITIAL|RESERVE|RELEASE|ADJUST"
+    string memo
     datetime created_at
   }
   fault_configs {
@@ -126,7 +141,7 @@ erDiagram
 
 | ID | 규칙 |
 |---|---|
-| INT-01 | `products.stock` = 초기 재고 + `stock_movements.delta` 합계 |
+| INT-01 | `products.stock` = `stock_movements.delta` 합계 (시드 재고는 `INITIAL`로 기록) |
 | INT-02 | `orders.status = PAID` 이상이면 `payments.status = DONE`인 결제가 정확히 1건 있다 |
 | INT-03 | `payments.cancelled_amount` = `payment_cancels.amount` 합계 ≤ `payments.amount` |
 | INT-04 | `orders.total_amount` = `items_amount - discount_amount` = `payments.amount` |

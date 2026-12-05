@@ -85,19 +85,54 @@ Cart 응답 — 금액은 서버가 현재 가격으로 계산:
 
 ---
 
+## 2단계 (구현됨)
+
+### 쿠폰 · 주문
+| Method | Path | 인증 | 요청 | 응답 |
+|---|---|---|---|---|
+| POST | `/api/coupons/validate` | 필요 | `{code}` | `200 {code, name, items_amount, discount_amount, total_amount}` (현재 장바구니 기준, 사용 처리 안 함) · 404 `COUPON_NOT_FOUND` · 400 `COUPON_EXPIRED` / `COUPON_MIN_ORDER_NOT_MET` · 409 `COUPON_ALREADY_USED` / `COUPON_EXHAUSTED` |
+| POST | `/api/orders` | 필요 | `{coupon_code?}` (문자열 1개, 배열이면 422) | `201 Order` · 400 `CART_EMPTY` · 409 `OUT_OF_STOCK`(detail: 부족 상품 목록) / `PRODUCT_UNAVAILABLE` / 쿠폰 오류 |
+| GET | `/api/orders` | 필요 | - | `200 Order[]` 최신순 |
+| GET | `/api/orders/{order_no}` | 필요 | - | `200 Order + history[]` · 404(없음/남의 주문) |
+| POST | `/api/orders/{order_no}/cancel` | 필요 | - | `200` · 409 `INVALID_STATE_TRANSITION`(결제 후) · 404 |
+
+Order 응답:
+```json
+{ "order_no": "ORD-20261205-3AE794707E", "status": "PENDING_PAYMENT",
+  "items_amount": 89000, "discount_amount": 8900, "total_amount": 80100, "coupon_code": "PCT10",
+  "expires_at": "2026-12-05T03:32:52Z", "created_at": "2026-12-05T03:27:52Z",
+  "items": [{"product_id": 1, "product_name": "무선 이어폰", "unit_price": 89000, "quantity": 1}],
+  "history": [{"from_status": null, "to_status": "PENDING_PAYMENT", "reason": "ORDER_CREATED", "created_at": "..."}] }
+```
+
+시드 쿠폰: `WELCOME5000`(5,000원, 5만원 이상) · `PCT10`(10%, 최대 2만원) · `EXPIRED1000`(만료) · `LIMITED1`(선착순 1명, 3,000원)
+
+### 관리자 (2단계 추가)
+| Method | Path | 설명 |
+|---|---|---|
+| GET | `/api/admin/orders?status=` | 전체 주문 |
+| PATCH | `/api/admin/orders/{order_no}/status` | `{status, reason}` — `PREPARING`/`SHIPPED`/`DELIVERED`만. 그 외 400 `STATUS_NOT_ALLOWED_FOR_ADMIN`, 순서 위반 409 |
+| PATCH | `/api/admin/products/{id}/stock` | `{delta(≠0), memo}` — 원장 ADJUST 기록. 음수 재고가 되면 409 `NEGATIVE_STOCK` |
+
+### QA 전용 (2단계 추가)
+| Method | Path | 설명 |
+|---|---|---|
+| GET | `/api/qa/integrity` | 정합성 검사 `{ok, issues[]}` (INT-01·05·06) |
+| POST | `/api/qa/orders/{order_no}/transition` | `{status}` 상태 머신을 그대로 거치는 전이 (3단계 전까지 결제 결과 대용) |
+| POST | `/api/qa/orders/{order_no}/force-status` | `{status}` 규칙·부수효과 없이 상태만 변경 (테스트 준비용, 이력에 `QA_FORCED`) |
+| POST | `/api/qa/orders/{order_no}/expire-now` | 결제 기한을 과거로 |
+| POST | `/api/qa/jobs/expire-orders` | 만료 배치 즉시 실행 → `{expired: [order_no]}` |
+| GET | `/api/qa/stock-movements/{product_id}` | 재고 원장 |
+
+---
+
 ## 이후 단계 (예정)
 
 | 단계 | Method | Path | 설명 |
 |---|---|---|---|
-| 2 | POST | `/api/coupons/validate` | 쿠폰 검증·할인액 계산 |
-| 2 | POST | `/api/orders` | 장바구니 → 주문(PENDING_PAYMENT, 재고 예약) |
-| 2 | GET | `/api/orders`, `/api/orders/{order_no}` | 내 주문 |
-| 2 | POST | `/api/orders/{order_no}/cancel` | 결제 전 취소 |
-| 2 | PATCH | `/api/admin/orders/{order_no}/status` | 배송 상태 변경(admin) |
-| 2 | PATCH | `/api/admin/products/{id}/stock` | 재고 조정(admin) |
 | 3 | POST | `/api/payments/confirm` | 승인 (`Idempotency-Key` 헤더) |
 | 3 | POST | `/api/payments/{payment_key}/cancel` | 전체/부분 취소 `{cancel_amount?, reason}` |
 | 4 | POST | `/api/webhooks/toss` | 토스 웹훅 수신 |
-| 4 | GET | `/api/qa/integrity` | 정합성 검사 결과 |
+| 4 | GET | `/api/qa/integrity` | 결제 규칙(INT-02~04) 추가 |
 | 5 | GET/PUT | `/api/qa/faults`, `/api/qa/faults/{key}` | 장애 모드 조회·설정 |
 | 5 | POST | `/api/qa/faults/reset` | 장애 모드 전체 해제 |

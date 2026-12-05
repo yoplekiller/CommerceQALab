@@ -3,8 +3,9 @@ import { api, getToken, setToken, type User } from "./api";
 import LoginPage from "./LoginPage";
 import ProductsPage from "./ProductsPage";
 import CartPage from "./CartPage";
+import OrdersPage from "./OrdersPage";
 
-type View = "products" | "cart";
+type View = "products" | "cart" | "orders";
 
 export default function App() {
   const [user, setUser] = useState<User | null>(null);
@@ -33,12 +34,15 @@ export default function App() {
         <nav>
           <button data-testid="nav-products" className={view === "products" ? "active" : ""} onClick={() => setView("products")}>상품</button>
           <button data-testid="nav-cart" className={view === "cart" ? "active" : ""} onClick={() => setView("cart")}>장바구니</button>
+          <button data-testid="nav-orders" className={view === "orders" ? "active" : ""} onClick={() => setView("orders")}>주문내역</button>
         </nav>
         <span data-testid="user-email" className="muted">{user.email}</span>
         <button data-testid="logout" onClick={logout}>로그아웃</button>
       </header>
       {notice && <div data-testid="notice" className="notice" onClick={() => setNotice("")}>{notice}</div>}
-      {view === "products" ? <ProductsPage onNotice={setNotice} /> : <CartPage onNotice={setNotice} />}
+      {view === "products" && <ProductsPage onNotice={setNotice} />}
+      {view === "cart" && <CartPage onNotice={setNotice} onOrdered={() => setView("orders")} />}
+      {view === "orders" && <OrdersPage onNotice={setNotice} />}
     </div>
   );
 }

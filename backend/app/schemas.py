@@ -76,3 +76,72 @@ class CartOut(BaseModel):
     items: list[CartItemOut]
     total_quantity: int
     total_amount: int
+
+
+# ───────────── 2단계 ─────────────
+
+class CouponValidateIn(BaseModel):
+    code: str = Field(min_length=1, max_length=40)
+
+
+class CouponQuoteOut(BaseModel):
+    code: str
+    name: str
+    items_amount: int
+    discount_amount: int
+    total_amount: int
+
+
+class OrderCreateIn(BaseModel):
+    # 쿠폰은 한 장만 받는다(문자열 1개). 배열을 보내면 422 → 중복 적용이 구조적으로 불가능.
+    coupon_code: str | None = Field(None, min_length=1, max_length=40)
+
+
+class OrderItemOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    product_id: int
+    product_name: str
+    unit_price: int
+    quantity: int
+
+
+class OrderOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    order_no: str
+    status: str
+    items_amount: int
+    discount_amount: int
+    total_amount: int
+    coupon_code: str | None = None
+    expires_at: datetime
+    created_at: datetime
+    items: list[OrderItemOut]
+
+
+class StatusHistoryOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    from_status: str | None
+    to_status: str
+    reason: str
+    created_at: datetime
+
+
+class OrderDetailOut(OrderOut):
+    history: list[StatusHistoryOut] = []
+
+
+class StatusChangeIn(BaseModel):
+    status: str = Field(max_length=30)
+    reason: str = Field("MANUAL", max_length=100)
+
+
+class StockAdjustIn(BaseModel):
+    delta: int = Field(ge=-100000, le=100000)
+    memo: str = Field(max_length=200)
+
+    @field_validator("delta")
+    @classmethod
+    def not_zero(cls, v: int) -> int:
+        if v == 0:
+            raise ValueError("delta는 0일 수 없습니다")
+        return v

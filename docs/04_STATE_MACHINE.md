@@ -37,6 +37,9 @@ stateDiagram-v2
 
 - 출고 준비(`PREPARING`) 이후에는 취소할 수 없다(반품은 범위 밖).
 - 모든 전이는 `order_status_history`에 남긴다.
+- 구현: `backend/app/services/orders.py`의 `ALLOWED`와 `transition()`이 유일한 입구. 테스트(`tests/api/test_order_state.py`)는 이 표를 **따로 옮겨 적어** 64칸 전부 검증한다.
+- `CANCELLED`로 갈 때 부수효과: 남은 예약 재고 복구(여러 번 불려도 한 번만), 결제 전 상태에서 왔으면 쿠폰 복구.
+- 누가 바꾸나: 사용자=결제 전 취소만 · 관리자=`PREPARING`/`SHIPPED`/`DELIVERED`만 · 만료 배치=결제 전 → `CANCELLED` · 결제 관련 상태=3단계 결제 흐름 (그 전까지는 QA API `/api/qa/orders/{no}/transition`이 대신함)
 
 ## 2. 결제 (payments.status)
 

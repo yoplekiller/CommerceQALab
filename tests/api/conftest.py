@@ -109,3 +109,48 @@ def assert_error(r: requests.Response, status: int, code: str | None = None) -> 
     if code:
         assert body["code"] == code, body
     return body
+
+
+# ───────────── 2단계 도우미 ─────────────
+QA = {"X-QA-Token": QA_TOKEN}
+
+
+@pytest.fixture
+def fresh():
+    """재고·쿠폰 같은 공유 데이터를 바꾸는 테스트는 매번 시드 상태에서 시작한다."""
+    qa_reset()
+
+
+def qa(method: str, path: str, **kw) -> requests.Response:
+    return requests.request(method, f"{API}/api/qa{path}", headers=QA, timeout=30, **kw)
+
+
+def new_customer() -> Client:
+    email = f"t_{uuid.uuid4().hex[:10]}@example.com"
+    r = requests.post(f"{API}/api/auth/register", json={"email": email, "password": "Abcd1234"}, timeout=10)
+    assert r.status_code == 201, r.text
+    return Client(login(email, "Abcd1234"))
+
+
+def fill_cart(client: Client, items: dict[str, int]) -> None:
+    client.delete("/api/cart")
+    for name, qty in items.items():
+        r = client.post("/api/cart/items", json={"product_id": product_id(name), "quantity": qty})
+        assert r.status_code == 201, r.text
+
+
+def place_order(client: Client, items: dict[str, int], coupon: str | None = None) -> dict:
+    fill_cart(client, items)
+    body = {"coupon_code": coupon} if coupon else {}
+    r = client.post("/api/orders", json=body)
+    assert r.status_code == 201, r.text
+    return r.json()
+
+
+def stock_of(name: str) -> int:
+    return requests.get(f"{API}/api/products/{product_id(name)}", timeout=10).json()["stock"]
+
+
+def assert_integrity() -> None:
+    report = qa("GET", "/integrity").json()
+    assert report == {"ok": True, "issues": []}, report

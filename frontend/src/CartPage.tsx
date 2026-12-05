@@ -1,8 +1,14 @@
 import { useEffect, useState } from "react";
-import { api, ApiError, won, type Cart } from "./api";
+import { api, ApiError, won, type Cart, type CouponQuote } from "./api";
 
-export default function CartPage({ onNotice }: { onNotice: (m: string) => void }) {
+type Props = { onNotice: (m: string) => void; onOrdered: () => void };
+
+export default function CartPage({ onNotice, onOrdered }: Props) {
   const [cart, setCart] = useState<Cart | null>(null);
+  const [code, setCode] = useState("");
+  const [quote, setQuote] = useState<CouponQuote | null>(null);
+  const [couponError, setCouponError] = useState("");
+  const [ordering, setOrdering] = useState(false);
 
   useEffect(() => {
     api.cart().then(setCart).catch(() => onNotice("장바구니를 불러오지 못했습니다"));
@@ -11,8 +17,31 @@ export default function CartPage({ onNotice }: { onNotice: (m: string) => void }
   const run = async (fn: () => Promise<Cart>) => {
     try {
       setCart(await fn());
+      setQuote(null); // 장바구니가 바뀌면 할인액을 다시 계산해야 한다
     } catch (err) {
       onNotice(err instanceof ApiError ? err.message : "요청에 실패했습니다");
+    }
+  };
+
+  const applyCoupon = async () => {
+    try {
+      setCouponError("");
+      setQuote(await api.validateCoupon(code));
+    } catch (err) {
+      setQuote(null);
+      setCouponError(err instanceof ApiError ? err.message : "쿠폰을 확인하지 못했습니다");
+    }
+  };
+
+  const placeOrder = async () => {
+    setOrdering(true); // 연타로 인한 중복 주문 방지 (서버도 사용자 단위 잠금으로 막는다)
+    try {
+      const order = await api.createOrder(quote ? quote.code : undefined);
+      onNotice(`주문 ${order.order_no}이(가) 생성되었습니다. 5분 안에 결제해 주세요.`);
+      onOrdered();
+    } catch (err) {
+      onNotice(err instanceof ApiError ? err.message : "주문에 실패했습니다");
+      setOrdering(false);
     }
   };
 
@@ -45,7 +74,15 @@ export default function CartPage({ onNotice }: { onNotice: (m: string) => void }
         총 <span data-testid="cart-total-qty">{cart.total_quantity}</span>개 ·{" "}
         <strong data-testid="cart-total">{won(cart.total_amount)}</strong>
       </p>
-      <p className="muted">주문·결제는 2~3단계에서 추가됩니다.</p>
+      <div className="checkout">
+        <input data-testid="coupon-code" placeholder="쿠폰 코드" value={code}
+          onChange={(e) => { setCode(e.target.value); setQuote(null); setCouponError(""); }} />
+        <button data-testid="coupon-apply" disabled={!code} onClick={applyCoupon}>적용</button>
+        {quote && <span data-testid="coupon-discount">-{won(quote.discount_amount)} ({quote.name})</span>}
+        {couponError && <span data-testid="coupon-error" className="error">{couponError}</span>}
+      </div>
+      <p className="total">결제 예정 <strong data-testid="pay-amount">{won(quote ? quote.total_amount : cart.total_amount)}</strong></p>
+      <button data-testid="place-order" className="primary" disabled={ordering} onClick={placeOrder}>주문하기</button>
     </section>
   );
 }

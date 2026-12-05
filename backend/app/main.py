@@ -1,28 +1,52 @@
+import asyncio
 import logging
-from contextlib import asynccontextmanager
+from contextlib import asynccontextmanager, suppress
 
 from fastapi import FastAPI, Request
 from sqlalchemy import text
 
 from .config import settings
-from .db import engine
+from .db import SessionLocal, engine
 from .errors import register_error_handlers
-from .routers import admin, auth, cart, products, qa
+from .routers import admin, auth, cart, orders, products, qa
+from .services.orders import expire_overdue
 from .seed import seed_if_empty
 
 logging.basicConfig(level=logging.INFO)
+log = logging.getLogger("app")
+
+
+def _expire_once() -> None:
+    with SessionLocal() as db:
+        expired = expire_overdue(db)
+    if expired:
+        log.info("결제 만료로 취소된 주문: %s", expired)
+
+
+async def _expiry_loop() -> None:
+    """ORD-03: 결제 기한이 지난 주문을 주기적으로 취소한다."""
+    while True:
+        await asyncio.sleep(settings.expiry_sweep_interval_seconds)
+        try:
+            await asyncio.to_thread(_expire_once)
+        except Exception:  # 한 번 실패해도 루프는 계속
+            log.exception("expiry job failed")
 
 
 @asynccontextmanager
 async def lifespan(_: FastAPI):
     seed_if_empty()
+    task = asyncio.create_task(_expiry_loop())
     yield
+    task.cancel()
+    with suppress(asyncio.CancelledError):
+        await task
 
 
 app = FastAPI(
     title="Commerce QA Lab API",
-    version="0.1.0",
-    description="결제·주문·재고·장애·보안 테스트용 커머스 QA 플랫폼 (1단계 MVP)",
+    version="0.2.0",
+    description="결제·주문·재고·장애·보안 테스트용 커머스 QA 플랫폼 (2단계: 주문·재고)",
     docs_url="/api/docs",
     redoc_url=None,
     openapi_url="/api/openapi.json",
@@ -40,7 +64,7 @@ async def security_headers(request: Request, call_next):
     return response
 
 
-for r in (auth.router, products.router, cart.router, admin.router):
+for r in (auth.router, products.router, cart.router, orders.router, admin.router):
     app.include_router(r)
 if not settings.is_production:  # QA-02
     app.include_router(qa.router)

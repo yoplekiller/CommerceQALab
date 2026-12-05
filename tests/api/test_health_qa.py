@@ -30,9 +30,9 @@ def test_qa_reset_restores_seed(new_email, anon):
     anon.post("/api/auth/register", json={"email": new_email, "password": "Abcd1234"})
     h = {"X-QA-Token": QA_TOKEN}
     r = requests.post(f"{API}/api/qa/reset", headers=h, timeout=30)
-    assert r.json() == {"users": 3, "products": 30}
+    assert r.json() == {"users": 3, "products": 30, "coupons": 4}
     counts = requests.get(f"{API}/api/qa/status", headers=h, timeout=10).json()["counts"]
-    assert counts == {"users": 3, "products": 30, "cart_items": 0}
+    assert counts == {"users": 3, "products": 30, "cart_items": 0, "coupons": 4, "orders": 0}
     login = anon.post("/api/auth/login", json={"email": new_email, "password": "Abcd1234"})
     assert login.status_code == 401
 
