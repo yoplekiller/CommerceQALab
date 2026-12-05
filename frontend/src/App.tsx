@@ -1,0 +1,44 @@
+import { useEffect, useState } from "react";
+import { api, getToken, setToken, type User } from "./api";
+import LoginPage from "./LoginPage";
+import ProductsPage from "./ProductsPage";
+import CartPage from "./CartPage";
+
+type View = "products" | "cart";
+
+export default function App() {
+  const [user, setUser] = useState<User | null>(null);
+  const [checking, setChecking] = useState(!!getToken());
+  const [view, setView] = useState<View>("products");
+  const [notice, setNotice] = useState("");
+
+  useEffect(() => {
+    if (!getToken()) return;
+    api.me().then(setUser).catch(() => setToken(null)).finally(() => setChecking(false));
+  }, []);
+
+  const logout = () => {
+    setToken(null);
+    setUser(null);
+    setView("products");
+  };
+
+  if (checking) return <p className="container">불러오는 중…</p>;
+  if (!user) return <LoginPage onLogin={setUser} />;
+
+  return (
+    <div className="container">
+      <header className="header">
+        <strong>Commerce QA Lab</strong>
+        <nav>
+          <button data-testid="nav-products" className={view === "products" ? "active" : ""} onClick={() => setView("products")}>상품</button>
+          <button data-testid="nav-cart" className={view === "cart" ? "active" : ""} onClick={() => setView("cart")}>장바구니</button>
+        </nav>
+        <span data-testid="user-email" className="muted">{user.email}</span>
+        <button data-testid="logout" onClick={logout}>로그아웃</button>
+      </header>
+      {notice && <div data-testid="notice" className="notice" onClick={() => setNotice("")}>{notice}</div>}
+      {view === "products" ? <ProductsPage onNotice={setNotice} /> : <CartPage onNotice={setNotice} />}
+    </div>
+  );
+}

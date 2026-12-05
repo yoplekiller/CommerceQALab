@@ -1,0 +1,138 @@
+# 03. DB ERD
+
+> 1단계에서 만드는 테이블: `users`, `products`, `cart_items`. 나머지는 해당 단계에서 추가한다.
+
+```mermaid
+erDiagram
+  users ||--o{ cart_items : has
+  products ||--o{ cart_items : in
+  users ||--o{ orders : places
+  orders ||--|{ order_items : contains
+  products ||--o{ order_items : ordered
+  orders ||--o{ payments : paid_by
+  payments ||--o{ payment_cancels : cancelled_by
+  payments ||--o{ webhook_events : notified_by
+  products ||--o{ stock_movements : changes
+  orders ||--o{ stock_movements : causes
+  coupons ||--o{ orders : applied_to
+  orders ||--o{ order_status_history : logs
+
+  users {
+    int id PK
+    string email UK
+    string password_hash
+    string role "customer|admin"
+    datetime created_at
+  }
+  products {
+    int id PK
+    string name
+    string category
+    int price "KRW"
+    int stock "CHECK >= 0"
+    bool is_active
+    datetime created_at
+  }
+  cart_items {
+    int id PK
+    int user_id FK
+    int product_id FK
+    int quantity "1..99"
+    datetime created_at
+  }
+  coupons {
+    int id PK
+    string code UK
+    string type "FIXED|PERCENT"
+    int value
+    int min_order_amount
+    datetime expires_at
+    int usage_limit
+  }
+  orders {
+    int id PK
+    string order_no UK "PG orderId"
+    int user_id FK
+    int coupon_id FK
+    string status
+    int items_amount
+    int discount_amount
+    int total_amount "결제 요청 금액"
+    datetime expires_at "결제 대기 만료"
+    datetime created_at
+  }
+  order_items {
+    int id PK
+    int order_id FK
+    int product_id FK
+    string product_name "주문 시점 스냅샷"
+    int unit_price "주문 시점 스냅샷"
+    int quantity
+  }
+  order_status_history {
+    int id PK
+    int order_id FK
+    string from_status
+    string to_status
+    string reason
+    datetime created_at
+  }
+  payments {
+    int id PK
+    int order_id FK
+    string provider "MOCK|TOSS"
+    string payment_key UK "PG 발급 키"
+    string idempotency_key UK
+    string status
+    int amount
+    int cancelled_amount
+    string method "카드/간편결제 등 종류만"
+    datetime approved_at
+  }
+  payment_cancels {
+    int id PK
+    int payment_id FK
+    int amount
+    string reason
+    string pg_transaction_key
+    datetime created_at
+  }
+  webhook_events {
+    int id PK
+    int payment_id FK
+    string event_id UK "중복 수신 방지"
+    string event_type
+    json payload
+    string process_status "RECEIVED|APPLIED|IGNORED|FAILED"
+    datetime received_at
+  }
+  stock_movements {
+    int id PK
+    int product_id FK
+    int order_id FK
+    int delta "+복구 / -차감"
+    string reason "RESERVE|RELEASE|ADJUST"
+    datetime created_at
+  }
+  fault_configs {
+    string key PK
+    bool enabled
+    json params
+    datetime updated_at
+  }
+```
+
+## 정합성 규칙 (4단계 정합성 검사 API의 기준)
+
+| ID | 규칙 |
+|---|---|
+| INT-01 | `products.stock` = 초기 재고 + `stock_movements.delta` 합계 |
+| INT-02 | `orders.status = PAID` 이상이면 `payments.status = DONE`인 결제가 정확히 1건 있다 |
+| INT-03 | `payments.cancelled_amount` = `payment_cancels.amount` 합계 ≤ `payments.amount` |
+| INT-04 | `orders.total_amount` = `items_amount - discount_amount` = `payments.amount` |
+| INT-05 | `orders.items_amount` = Σ(`order_items.unit_price × quantity`) |
+| INT-06 | `CANCELLED` 주문의 예약 재고는 모두 `RELEASE` 되어 있다 |
+
+## 민감정보 원칙
+- 카드번호·CVC·유효기간은 **어떤 테이블에도 저장하지 않는다**. `payments.method`에는 결제수단 종류만 저장한다.
+- `webhook_events.payload` 저장 전에 결제수단 상세 필드를 마스킹한다(4단계).
