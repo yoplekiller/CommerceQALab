@@ -45,7 +45,8 @@ def cancel(payment_key: str, body: PaymentCancelIn,
            user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     """전체 취소(cancel_amount 생략) 또는 부분 취소. 주문 주인 또는 관리자."""
     provider = db.scalar(select(Payment.provider).where(Payment.payment_key == payment_key))
-    # 없는 결제는 cancel_payment가 404로 처리한다(PG를 부르기 전). 결제를 만든 PG로 취소한다.
+    # 없는 결제·남의 결제는 cancel_payment가 404로 처리한다(PG를 부르기 전). 결제를 만든 PG로 취소한다.
+    # PG 객체는 만들기만 하고 호출은 검사 뒤에 한다(토스 미설정이어도 여기서 실패하지 않음).
     pg = gateway_for_provider(provider) if provider else gateway_for_key(payment_key)
     return cancel_payment(db, pg, user, payment_key, body.cancel_amount, body.reason)
 

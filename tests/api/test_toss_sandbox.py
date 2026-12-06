@@ -110,3 +110,27 @@ def test_reconcile_covers_toss_without_breaking(admin, toss_config):
     r = admin.post("/api/admin/jobs/reconcile")
     assert r.status_code == 200, r.text
     assert r.json()["fixed"] == []
+
+
+# ───────── 토스 키가 없을 때 (CI 기본) ─────────
+
+@pytest.fixture
+def toss_disabled(user1_token):
+    r = requests.get(f"{API}/api/payments/config", headers={"Authorization": f"Bearer {user1_token}"}, timeout=10)
+    if r.json()["toss"]["enabled"]:
+        pytest.skip("토스 키가 설정된 환경")
+
+
+@pytest.mark.req("PAY-01")
+def test_without_toss_keys_order_checks_run_first_then_pg_error(user1, toss_disabled):
+    # 2026-12-07 CI에서 발견: PG를 고르는 시점에 400을 내서 주문·금액 검사보다 먼저 실패했음
+    order = place_order(user1, {"무선 이어폰": 1})
+    assert_error(confirm(user1, "tgen_x", order["order_no"], 100), 400, "AMOUNT_MISMATCH")
+    body = assert_error(confirm(user1, "tgen_x", order["order_no"], order["total_amount"]), 400, "PG_ERROR")
+    assert body["detail"]["pg_code"] == "TOSS_NOT_CONFIGURED"
+    assert user1.get(f"/api/orders/{order['order_no']}").json()["status"] == "PENDING_PAYMENT"
+
+
+@pytest.mark.req("PAY-04", "SEC-03")
+def test_without_toss_keys_unknown_payment_cancel_is_404(user1, toss_disabled):
+    assert_error(user1.post("/api/payments/tgen_nope/cancel", json={"reason": "r"}), 404, "NOT_FOUND")

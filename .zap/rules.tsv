@@ -1,3 +1,4 @@
 # ZAP baseline 예외 규칙: <규칙ID>\t<IGNORE|WARN|FAIL>\t<근거>. 여기 없는 경고는 CI 실패
 10049	IGNORE	(Storable and Cacheable) 공개 정적 파일(해시 파일명 JS/CSS, index.html)이라 캐시돼도 민감정보 없음. API 응답은 별도
 10109	IGNORE	(Modern Web Application) 정보성 — SPA라 전통 스파이더가 못 훑는다는 안내. 보안 결함 아님
+90004	IGNORE	(Cross-Origin-Embedder-Policy 없음) 4단계에서 의도적으로 뺌: 토스 결제 SDK 응답에 Cross-Origin-Resource-Policy 헤더가 없어 require-corp면 결제창 스크립트가 차단됨(2026-12-07 curl 확인). 교차 출처 격리(SharedArrayBuffer 등)는 쓰지 않음. CSP 허용 도메인은 test_security_headers가 고정

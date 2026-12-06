@@ -9,7 +9,7 @@
 | `POST /api/webhooks/toss` (서명 오면 검증 + 5분 시각 검사, 본문 불신·토스 재조회, 본문 해시로 중복 제거) | ✅ 우리가 보낸 요청으로만 | `test_toss_sandbox.py` 4개. **토스가 실제로 보낸 웹훅은 받아보지 않음**(공개 URL 없음, ngrok 미사용) |
 | 화면: 주문내역 "토스 결제(Sandbox)" 버튼 → SDK v2 결제창 → successUrl 복귀 → 서버 승인 | ✅ | 브라우저 실결제 1건 (아래) |
 | nginx CSP·COEP 조정 | ✅ | `test_security_headers.py`에 허용 도메인 고정 단언 추가 |
-| 전체 회귀 | ✅ | API **461 passed**(토스 Sandbox 실제 호출 10개 포함), Playwright **19 passed**, 단위 14 passed (2026-12-07) |
+| 전체 회귀 | ✅ | API **461 passed**(토스 Sandbox 실제 호출 10개 포함), Playwright **19 passed**, 단위 15 passed (2026-12-07). 토스 키 없는 조건(CI와 동일)에서도 API 454 passed·9 skipped, E2E 19 passed |
 
 ## 공식 문서 재확인 (2026-12-07, docs.tosspayments.com)
 - 승인 `POST /v1/payments/confirm {paymentKey, orderId, amount}`, 취소 `POST /v1/payments/{paymentKey}/cancel {cancelReason, cancelAmount?}`, 조회 `GET /v1/payments/{paymentKey}`·`/v1/payments/orders/{orderId}`.
@@ -40,6 +40,9 @@
 - **승인 응답도 확인**: 토스 응답의 금액·주문번호·상태가 우리 요청과 다르면 반영하지 않음(`APPROVAL_MISMATCH`, 단위 테스트).
 - **취소 멱등키**: `cancel-{paymentKey}-{취소 전 잔액}-{금액}` — 같은 취소 재시도는 같은 키, 다음 부분 취소는 잔액이 달라 새 키.
 - **AI가 만든 것 중 확인 안 된 가정**: 결제 상태 웹훅에 서명 헤더가 오는지 문서로 확정하지 못함 → 헤더가 오면 검증·틀리면 401, 없으면 받되 토스 재조회로만 반영(본문 불신). 실제 토스 웹훅 수신은 미검증.
+
+- **CI가 잡은 버그 (첫 push `dabb20c` 실패)**: 토스 키가 없는 CI에서 `test_sqli_path_params` 12개 실패 — 없는 결제키 취소가 404가 아니라 400 `TOSS_NOT_CONFIGURED`. 원인: PG를 **고르는 시점**에 '토스 미설정' 오류를 내서 결제 존재·소유자 검사보다 먼저 실패. 키가 있는 로컬에선 안 보였음. 수정: 미설정 토스는 **호출할 때** 실패하는 객체로 바꿈(`UnconfiguredTossPG`) → 검사 순서 원래대로. 재발 방지 테스트: 단위 1개 + 키 없을 때만 도는 API 2개. 교훈: 설정 유무로 동작이 갈리면 두 조건 모두 로컬에서 돌려봐야 함.
+- **ZAP이 COEP 제거를 경고(WARN-NEW 90004)**: 의도한 변경이라 `.zap/rules.tsv`에 근거와 함께 IGNORE 추가.
 
 ## 사용자 검증 포인트
 - [x] 브라우저에서 토스 결제창 → 카드 인증 → 결제 완료 (2026-12-07, 현대카드)

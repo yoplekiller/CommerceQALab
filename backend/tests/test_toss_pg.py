@@ -139,3 +139,17 @@ def test_webhook_signature():
     assert not verify_webhook_signature(body, t, good, "b" * 64)  # 다른 키
     assert not verify_webhook_signature(body, t, good, "")  # 키 미설정이면 항상 실패
     assert not verify_webhook_signature(body, t, "v1:not-base64!!", key)
+
+
+def test_unconfigured_toss_fails_only_when_called(monkeypatch):
+    # 고르는 시점엔 실패하지 않아야 결제 존재·소유자·금액 검사가 먼저 돈다 (2026-12-07 CI에서 발견)
+    from app.config import settings
+    from app.payments import gateway
+
+    monkeypatch.setattr(settings, "toss_secret_key", "")
+    pg = gateway.gateway_for_key("tgen_123")
+    assert pg.provider == "TOSS" and not gateway.toss_enabled()
+    with pytest.raises(PgError) as e:
+        pg.cancel("tgen_123", 1000, "r")
+    assert e.value.code == "TOSS_NOT_CONFIGURED"
+    assert gateway.gateway_for_key("mock_abc").provider == "MOCK"
