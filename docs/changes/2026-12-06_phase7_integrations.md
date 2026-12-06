@@ -15,7 +15,7 @@
 ## 발견·판단 기록
 - **Lab과 Toolkit 구조 불일치**: Toolkit 어댑터는 고정 헤더 + 본문 user_id 방식, Lab은 회원별 JWT + 장바구니 방식 → Toolkit은 수정하지 않고 Lab에 QA 토큰용 셋업 API를 둠. 지름길 없이 실제 서비스 함수(create_order → Mock PG → confirm_payment)를 거치게 해서 장애 주입·쿠폰·재고 규칙이 그대로 적용됨(테스트로 확인).
 - **환불 경로를 따로 둔 이유**: `qa/transition`으로 PAID→CANCELLED를 하면 결제가 DONE으로 남아 STATE_MISMATCH가 됨(`test_why_refund_endpoint_exists`).
-- **공개 가입은 `.local` 이메일 거부**(EmailStr) → Toolkit이 만드는 `qa+xxx@test.local`을 받으려고 QA 회원 생성은 형식만 검사. 이렇게 만든 회원은 화면 로그인용이 아님.
+- **공개 가입은 `.local` 이메일 거부**(EmailStr) → Toolkit이 만드는 `qa+xxx@test.local`을 받으려고 QA 회원 생성은 형식만 검사. 비밀번호는 로컬 전용 고정값 `QaUser1234`. `.local` 회원은 로그인 API가 EmailStr로 거부해 화면 로그인 불가, 일반 도메인 회원은 로그인됨(2026-12-06 curl로 확인). **정정**: 처음 README·05·07에 '무작위 비밀번호'라고 잘못 썼다가 공개 전 비밀값 검사 중 코드와 대조해 고침.
 - **내 오판**: `payment.skip_order_update`만 켜면 상태 불일치 화면이 나올 거라 봤는데, Mock PG 웹훅이 곧바로 고쳐서 불일치가 남지 않음 → `webhook.drop`을 같이 켜야 함(5단계 API 테스트와 같은 조합). 결제 응답 전에 스크린샷을 찍던 문제도 같이 고침.
 - **스크린샷을 눈으로 보고 찾은 것**: 장애 화면에서 상단 안내는 "결제가 완료되었습니다", 주문 배지는 "결제 대기"로 서로 모순 → 고객이 다시 결제하거나 취소할 위험. 단언으로 고정하고 티켓 실제 결과에 적음.
 

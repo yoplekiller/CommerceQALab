@@ -212,7 +212,7 @@ HTTP 장애 응답: `{"code": "...", "message": "[장애 주입] ...", "detail":
 
 | Method | Path | 설명 |
 |---|---|---|
-| POST | `/api/qa/users` | 201 `{id, email, role}`. 이메일 형식만 검사(`qa+x@test.local` 허용 — 공개 가입은 `.local` 거부). 비밀번호는 무작위라 화면 로그인용 아님. 중복 409 `EMAIL_TAKEN` |
+| POST | `/api/qa/users` | 201 `{id, email, role}`. 이메일 형식만 검사(`qa+x@test.local` 허용 — 공개 가입은 `.local` 거부). 비밀번호는 로컬 전용 고정값 `QaUser1234`. 단 `.local` 이메일은 로그인 API(EmailStr)에서 거부돼 화면 로그인 불가. 중복 409 `EMAIL_TAKEN` |
 | POST | `/api/qa/coupons` | 201. 1회용 쿠폰 발급 `{discount_type: FIXED\|PERCENT, value, max_discount?, min_order_amount=0, expires_in_days=30}` → 주문 시 CPN-01~05 규칙 적용 |
 | POST | `/api/qa/orders` | 201 `OrderDetailOut`. `{user_id, items:[{product_id, quantity}], coupon_code?, pay=true, pay_scenario=SUCCESS\|REJECT_CARD_PAYMENT\|INSUFFICIENT_BALANCE}` — 그 회원 장바구니를 items로 덮어쓴 뒤 실제 주문·결제. `pay=false`면 PENDING_PAYMENT에서 멈춤. 같은 상품 두 줄은 합산 |
 | GET | `/api/qa/orders/{order_no}` | 주문 상세 (소유자 무관) |
