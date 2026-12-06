@@ -47,6 +47,13 @@
 - [ ] ZAP 리포트(`.zap/zap-report.html`)의 예외 처리 항목을 직접 읽고 판단
 - [ ] Burp Suite로 직접: 잠금 우회(대소문자·공백 이메일), 토큰 재사용, 환불 사유 저장형 XSS
 
+### 7단계
+- [ ] AutoTC 매핑 '불확실' 3건(REQ-7→STK-01, REQ-8→PAY-05, REQ-9→ORD-04) 확인 — `docs/autotc/compare_*.md`
+- [ ] AutoTC TC 25개 내용 채점 (데모 기획서 채점과 같은 방식). AI가 본 틀린 후보: TC_012(중복 웹훅 400 — 기획은 1회 반영), TC_016(원화인데 "1센트", 없는 최소 금액)
+- [ ] DefectLens 비교 모드로 `exports/defectlens/payment-state-mismatch/` 열기, `ticket.txt` 붙여넣기
+- [ ] "결제 완료" 안내 + "결제 대기" 배지 모순을 UX 결함으로 볼지
+- [ ] QA 셋업 API로 만든 회원은 화면 로그인 불가(무작위 비밀번호) — 이 제약이 괜찮은가
+
 ### 4단계 이후
 각 단계 `docs/changes/` 문서의 "사용자 검증 포인트" 절에 추가한다.
 

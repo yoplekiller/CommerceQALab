@@ -205,6 +205,24 @@ HTTP 장애 응답: `{"code": "...", "message": "[장애 주입] ...", "detail":
 
 ---
 
+## 7단계 (구현됨) — 외부 QA 도구용 셋업 API (QA-08)
+
+`X-QA-Token` 고정 헤더로 인증 (CommerceQAToolkit 같은 외부 도구는 회원별 JWT를 다룰 수 없다). `APP_ENV=production`이면 404.
+**지름길 없음**: 주문은 장바구니 → `create_order` → Mock PG 승인 → `confirm_payment` 실제 경로를 거치므로 재고 예약·원장·쿠폰·장애 주입이 그대로 적용되고, 만든 데이터는 정합성 검사(INT-01~06)를 통과한다.
+
+| Method | Path | 설명 |
+|---|---|---|
+| POST | `/api/qa/users` | 201 `{id, email, role}`. 이메일 형식만 검사(`qa+x@test.local` 허용 — 공개 가입은 `.local` 거부). 비밀번호는 무작위라 화면 로그인용 아님. 중복 409 `EMAIL_TAKEN` |
+| POST | `/api/qa/coupons` | 201. 1회용 쿠폰 발급 `{discount_type: FIXED\|PERCENT, value, max_discount?, min_order_amount=0, expires_in_days=30}` → 주문 시 CPN-01~05 규칙 적용 |
+| POST | `/api/qa/orders` | 201 `OrderDetailOut`. `{user_id, items:[{product_id, quantity}], coupon_code?, pay=true, pay_scenario=SUCCESS\|REJECT_CARD_PAYMENT\|INSUFFICIENT_BALANCE}` — 그 회원 장바구니를 items로 덮어쓴 뒤 실제 주문·결제. `pay=false`면 PENDING_PAYMENT에서 멈춤. 같은 상품 두 줄은 합산 |
+| GET | `/api/qa/orders/{order_no}` | 주문 상세 (소유자 무관) |
+| POST | `/api/qa/orders/{order_no}/refund` | 전체 취소 = 실제 환불 흐름(PG 취소 → 결제 CANCELED → 주문 CANCELLED → 재고 복구). 환불할 결제 없으면 409 `NOT_CANCELLABLE`. `qa/transition`으로 PAID→CANCELLED 하면 결제가 DONE으로 남아 STATE_MISMATCH가 되기 때문에 따로 둠 |
+| PUT | `/api/qa/products/{product_id}/stock` | `{stock}` 절대값 설정 → `{id, stock, delta}`. 차이는 원장에 ADJUST로 기록(INT-01 유지) |
+
+연동 산출물: `integrations/commerce-qa-toolkit/`(Toolkit target 설정), `exports/defectlens/`(E2E가 만드는 DefectLens 입력), `integrations/autotc/traceability.py`(matrix·spec·compare).
+
+---
+
 ## 이후 단계 (예정)
 
 | 단계 | Method | Path | 설명 |

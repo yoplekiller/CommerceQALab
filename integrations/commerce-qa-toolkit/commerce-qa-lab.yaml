@@ -1,0 +1,71 @@
+# CommerceQAToolkit 의 "외부 서비스 연결(target)" 설정 — Commerce QA Lab 용 (7단계 연동)
+# 이 파일은 Lab 레포에 두고, Toolkit 코드는 수정하지 않는다. Toolkit 레포에서:
+#   python qatool.py target check  ../CommerceQALab/integrations/commerce-qa-toolkit/commerce-qa-lab.yaml
+#   python qatool.py target orders ../CommerceQALab/integrations/commerce-qa-toolkit/commerce-qa-lab.yaml --count 3 --scenario coupon_percent --status DELIVERED
+#
+# Lab 은 회원별 JWT + 장바구니 기반이라 Toolkit 표준(고정 헤더, 본문에 user_id)과 다르다.
+# 그래서 Lab 쪽에 QA 셋업 API(/api/qa/users·coupons·orders, X-QA-Token)를 두고 여기서 연결한다.
+# 주문은 실제 흐름(장바구니 → 주문 → Mock PG 승인)을 그대로 거쳐 PAID 로 만들어진다 → docs/changes/2026-12-06_phase7_integrations.md
+
+name: Commerce QA Lab (로컬)
+environment: local
+base_url: ${LAB_BASE_URL:-http://localhost:8000}
+timeout_seconds: 20
+
+auth:
+  headers:
+    X-QA-Token: ${QA_TOKEN:-local-qa-token}
+
+# 표준 상태 → Lab 상태값. Lab 에 없는 구매확정·반품은 매핑하지 않는다.
+statuses:
+  PAID: PAID
+  PREPARING: PREPARING
+  SHIPPING: SHIPPED
+  DELIVERED: DELIVERED
+  CANCELED: CANCELLED
+
+# Lab 상태 머신(docs/04_STATE_MACHINE.md) 중 Toolkit 표준 상태로 표현되는 부분. PREPARING 이후 취소 불가.
+transitions:
+  PAID: [PREPARING, CANCELED]
+  PREPARING: [SHIPPING]
+  SHIPPING: [DELIVERED]
+  DELIVERED: []
+  CANCELED: []
+
+rules:
+  free_shipping_threshold: 0   # Lab 엔 배송비가 없다 → 배송비 시나리오 사용 안 함
+  max_quantity: 99
+
+fields:
+  product: {id: id, name: name, price: price, stock: stock, active: is_active}
+  order: {id: order_no, status: status, total: total_amount}
+  user: {id: id}
+  coupon: {id: code}           # Lab 쿠폰은 코드로 적용한다
+
+endpoints:
+  list_products:
+    method: GET
+    path: /api/products?size=100
+    response_path: items
+  create_order:
+    method: POST
+    path: /api/qa/orders
+    body: {user_id: "{user_id}", items: "{items}", coupon_code: "{coupon_id}"}
+  get_order:
+    method: GET
+    path: "/api/qa/orders/{order_id}"
+  change_status:
+    "*": {method: POST, path: "/api/qa/orders/{order_id}/transition", body: {status: "{status}"}}
+    CANCELED: {method: POST, path: "/api/qa/orders/{order_id}/refund", body: {reason: QA 도구 전체 취소}}
+  create_user:
+    method: POST
+    path: /api/qa/users
+    body: {email: "{email}", name: "{name}"}
+  issue_coupon:
+    method: POST
+    path: /api/qa/coupons
+    body: {user_id: "{user_id}", discount_type: "{discount_type}", value: "{value}", max_discount: "{max_discount}", expires_in_days: "{expires_in_days}"}
+  set_stock:
+    method: PUT
+    path: "/api/qa/products/{product_id}/stock"
+    body: {stock: "{stock}"}

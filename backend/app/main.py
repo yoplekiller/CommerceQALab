@@ -9,7 +9,7 @@ from .config import settings
 from .db import SessionLocal, engine
 from .errors import register_error_handlers
 from . import faults
-from .routers import admin, auth, cart, faults_admin, orders, payments, products, qa, webhooks
+from .routers import admin, auth, cart, faults_admin, orders, payments, products, qa, qa_setup, webhooks
 from .services.orders import expire_overdue
 from .seed import seed_if_empty
 
@@ -75,6 +75,8 @@ if settings.pg_provider == "mock":
 if not settings.is_production:  # QA-02
     app.include_router(qa.router)
     app.include_router(qa.faults_router)
+    if settings.pg_provider == "mock":  # 주문 셋업은 Mock PG 결제를 거친다 (7단계, QA-08)
+        app.include_router(qa_setup.router)
 
 
 @app.get("/api/health", tags=["health"])
