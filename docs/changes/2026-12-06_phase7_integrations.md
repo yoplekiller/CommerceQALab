@@ -30,6 +30,12 @@
   - REQ-3의 "400/422" 상태코드도 기획에 없는 내용.
 - **AutoTC가 놓친 요구사항**: 18개 중 12개(CPN-01·02·03·05, ORD-03·04, PAY-01·04·05·07, STK-01·02)에 확실 매핑된 TC 0개 — 모두 Lab 자동 테스트는 있음. 불확실 3건을 맞다고 치면 9개.
 
+- **첫 GitHub CI에서 Bandit 실패 (내 누락)**: 7단계 회귀에서 pytest·Playwright만 돌리고 Bandit을 로컬에서 안 돌렸다. CI가 `qa_setup.py`의 `QA_USER_PASSWORD = "QaUser1234"`를 B105(Low)로 잡음.
+  | 규칙 | 위치 | 판단 | 처리 |
+  |---|---|---|---|
+  | B105 하드코딩 비밀번호 | `routers/qa_setup.py` QA 셋업 회원 비밀번호 | 로컬 QA 전용. production에선 라우터 미등록(`main.py`), QA 토큰도 필수. 6단계 `config.py` JWT 기본값과 같은 근거 | 윗줄에 근거 주석 + `nosec B105` (설명을 nosec 뒤에 쓰면 Bandit이 단어를 검사 ID로 읽어 경고) |
+  - 교훈: 단계 마무리 회귀에 CI의 보안 스캔(Bandit)까지 로컬에서 포함할 것.
+
 ## 사용자 검증 포인트
 - [ ] DefectLens에서 `exports/defectlens/payment-state-mismatch/` 두 이미지를 비교 모드로 열고, meta.json의 ignore_regions(주문번호·안내 문구·결제 기한)를 무시 영역으로 지정했을 때 배지·버튼 차이만 남는지
 - [ ] ticket.txt를 DefectLens "본문에서 칸 채우기"에 붙여넣기

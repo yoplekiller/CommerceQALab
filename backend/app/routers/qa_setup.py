@@ -36,7 +36,8 @@ router = APIRouter(prefix="/api/qa", tags=["qa-setup"], dependencies=[Depends(re
 # 공개 가입(EmailStr)은 .local 같은 특수 도메인을 거부한다. QA 도구는 `qa+xxx@test.local` 처럼
 # 실제로 존재할 수 없는 주소를 일부러 쓰므로 형식만 본다. 이렇게 만든 회원은 화면 로그인용이 아니다.
 _EMAIL = re.compile(r"^[^@\s]{1,64}@[^@\s]+\.[^@\s]+$")
-QA_USER_PASSWORD = "QaUser1234"  # 로컬 QA 전용 고정값 (시드 계정과 같은 수준)
+# 로컬 QA 전용 고정값(시드 계정과 같은 수준). production에선 이 라우터를 등록하지 않고(main.py) QA 토큰도 필수라 B105 예외 처리
+QA_USER_PASSWORD = "QaUser1234"  # nosec B105
 
 
 class QaUserIn(BaseModel):
