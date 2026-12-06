@@ -227,4 +227,5 @@ HTTP 장애 응답: `{"code": "...", "message": "[장애 주입] ...", "detail":
 
 | 단계 | Method | Path | 설명 |
 |---|---|---|---|
-| 4 | POST | `/api/webhooks/toss` | 토스 웹훅 수신 → 5단계 `sync_from_pg` 재사용 |
+| 4 ✅ | POST | `/api/webhooks/toss` | 토스 웹훅 수신 → 5단계 `sync_from_pg` 재사용 |
+| 4 ✅ | GET | `/api/payments/config` | 로그인 필요. 화면 결제 방식 + 토스 **클라이언트 키**(공개 키)만. 시크릿 키는 내려주지 않음 |

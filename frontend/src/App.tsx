@@ -5,6 +5,7 @@ import ProductsPage from "./ProductsPage";
 import CartPage from "./CartPage";
 import OrdersPage from "./OrdersPage";
 import AdminPage from "./AdminPage";
+import { clearTossReturn, confirmTossReturn, readTossReturn } from "./tossPay";
 
 type View = "products" | "cart" | "orders" | "admin";
 
@@ -13,6 +14,7 @@ export default function App() {
   const [checking, setChecking] = useState(!!getToken());
   const [view, setView] = useState<View>("products");
   const [notice, setNotice] = useState("");
+  const [ordersKey, setOrdersKey] = useState(0);
 
   useEffect(() => {
     if (!getToken()) return;
@@ -25,6 +27,27 @@ export default function App() {
     setUser(null);
     setView("products");
   };
+
+  // 토스 결제창에서 돌아옴(?toss=success|fail) → 로그인 확인 뒤 서버 승인 → 주문내역으로
+  useEffect(() => {
+    if (!user) return;
+    const r = readTossReturn();
+    if (!r) return;
+    setView("orders");
+    if (r.kind === "fail") {
+      clearTossReturn();
+      setNotice(`토스 결제 실패: ${r.message} (${r.code})`);
+      return;
+    }
+    setNotice("토스 결제 승인 중…");
+    confirmTossReturn(r)
+      .then(() => setNotice(`주문 ${r.orderId} 토스 결제가 완료되었습니다`))
+      .catch((err: Error) => setNotice(`토스 결제 승인 실패: ${err.message}`))
+      .finally(() => {
+        clearTossReturn();
+        setOrdersKey((k) => k + 1); // 주문내역 새로고침
+      });
+  }, [user]);
 
   if (checking) return <p className="container">불러오는 중…</p>;
   if (!user) return <LoginPage onLogin={setUser} />;
@@ -47,7 +70,7 @@ export default function App() {
       {notice && <div data-testid="notice" className="notice" onClick={() => setNotice("")}>{notice}</div>}
       {view === "products" && <ProductsPage onNotice={setNotice} />}
       {view === "cart" && <CartPage onNotice={setNotice} onOrdered={() => setView("orders")} />}
-      {view === "orders" && <OrdersPage onNotice={setNotice} />}
+      {view === "orders" && <OrdersPage key={ordersKey} onNotice={setNotice} />}
       {view === "admin" && user.role === "admin" && <AdminPage onNotice={setNotice} />}
     </div>
   );

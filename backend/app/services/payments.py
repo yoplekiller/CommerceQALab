@@ -1,5 +1,6 @@
 """결제 승인 · 취소 (PAY-02~04, docs/04_STATE_MACHINE.md §4)."""
 import logging
+from datetime import timedelta
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -154,10 +155,21 @@ def sync_from_pg(db: Session, pg: PaymentGateway, payment_key: str, source: str)
     return "IGNORED", f"PG 상태 {state.status}"
 
 
-def reconcile(db: Session, pg: PaymentGateway) -> list[dict]:
-    """대사: 모든 주문에 대해 PG 기록을 조회해 sync_from_pg를 적용한다 (웹훅 누락 복구)."""
+def toss_reconcile_targets(db: Session, window_minutes: int = 60) -> list[str]:
+    """토스 대사 대상: 토스 결제 기록이 있는 주문 + 최근 결제 전 주문(웹훅 없이 승인만 된 경우).
+    외부 API라 주문 전체를 조회하면 주문 수만큼 느려진다(Mock은 같은 DB라 전체 조회)."""
+    since = utcnow() - timedelta(minutes=window_minutes)
+    with_toss = select(Order.order_no).join(Payment, Payment.order_id == Order.id).where(Payment.provider == "TOSS")
+    recent = select(Order.order_no).where(Order.status.in_(osvc.BEFORE_PAYMENT), Order.created_at >= since)
+    return sorted(set(db.scalars(with_toss).all()) | set(db.scalars(recent).all()))
+
+
+def reconcile(db: Session, pg: PaymentGateway, order_nos: list[str] | None = None) -> list[dict]:
+    """대사: 주문마다 PG 기록을 조회해 sync_from_pg를 적용한다 (웹훅 누락 복구). order_nos가 없으면 전체."""
     results = []
-    for order_no in db.scalars(select(Order.order_no).order_by(Order.id)).all():
+    if order_nos is None:
+        order_nos = db.scalars(select(Order.order_no).order_by(Order.id)).all()
+    for order_no in order_nos:
         for state in pg.find_by_order(order_no):
             if state.status in ("READY", "ABORTED"):
                 continue

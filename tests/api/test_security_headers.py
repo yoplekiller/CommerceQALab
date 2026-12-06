@@ -19,6 +19,12 @@ def test_web_security_headers(path):
     csp = h["content-security-policy"]
     assert "default-src 'self'" in csp and "frame-ancestors 'none'" in csp and "object-src 'none'" in csp
     assert "unsafe-eval" not in csp and "unsafe-inline" not in csp and "script-src 'self'" in csp  # 인라인·eval 차단
+    # 4단계: 외부 스크립트는 토스 결제 SDK 하나만 허용 (와일드카드·다른 도메인 금지)
+    script_src = next(d for d in csp.split(";") if d.strip().startswith("script-src")).split()[1:]
+    assert script_src == ["'self'", "https://js.tosspayments.com"], script_src
+    for directive in ("frame-src", "connect-src", "form-action"):
+        sources = next(d for d in csp.split(";") if d.strip().startswith(directive)).split()[1:]
+        assert all(s in ("'self'", "https://*.tosspayments.com") for s in sources), (directive, sources)
     assert h["cross-origin-opener-policy"] == "same-origin"
     assert h["x-content-type-options"] == "nosniff"
     assert h["x-frame-options"] == "DENY"

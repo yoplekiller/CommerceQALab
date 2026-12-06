@@ -22,7 +22,7 @@ from ..db import get_db
 from ..errors import AppError
 from ..models import CartItem, Coupon, Order, Payment, Product, StockMovement, User, utcnow
 from ..payments import mock_pg
-from ..payments.mock_pg import get_gateway
+from ..payments.gateway import gateway_for_key
 from ..schemas import OrderDetailOut
 from ..security import hash_password
 from ..services import orders as svc
@@ -151,7 +151,7 @@ def qa_create_order(body: QaOrderIn, db: Session = Depends(get_db)):
     order = svc.create_order(db, user, body.coupon_code)
     if body.pay:
         key = mock_pg.checkout(order.order_no, order.total_amount, body.pay_scenario)["payment_key"]
-        confirm_payment(db, get_gateway(), user, key, order.order_no, order.total_amount)
+        confirm_payment(db, gateway_for_key(key), user, key, order.order_no, order.total_amount)
     db.expire_all()
     return order_out(db.scalar(select(Order).where(Order.id == order.id)), db, detail=True)
 
@@ -176,7 +176,7 @@ def qa_refund_order(order_no: str, body: QaRefundIn, db: Session = Depends(get_d
     if live is None:
         raise AppError(409, "NOT_CANCELLABLE", "환불할 결제가 없습니다", {"order_status": order.status})
     # 주문 주인 자격으로 취소 (cancel_payment의 주인/관리자 검사를 그대로 통과시킨다)
-    cancel_payment(db, get_gateway(), db.get(User, order.user_id), live.payment_key, None, body.reason)
+    cancel_payment(db, gateway_for_key(live.payment_key), db.get(User, order.user_id), live.payment_key, None, body.reason)
     db.expire_all()
     return order_out(db.scalar(select(Order).where(Order.id == order.id)), db, detail=True)
 

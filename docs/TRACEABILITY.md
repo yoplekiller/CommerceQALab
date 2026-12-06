@@ -3,7 +3,7 @@
 > `python integrations/autotc/traceability.py matrix` 로 다시 만든다. 손으로 고치지 말 것.
 > API = pytest `req` 마커(수집 기준, parametrize는 1개로 셈), E2E = Playwright 제목 앞 ID. 테스트가 요구사항을 **충분히** 검증하는지는 이 표가 말해 주지 않는다 — 연결 여부만 보여 준다.
 
-- 요구사항 50개 (구현·원칙 50개) · ID가 붙은 API 테스트 함수 168개
+- 요구사항 50개 (구현·원칙 50개) · ID가 붙은 API 테스트 함수 176개
 - **연결된 테스트가 없는 구현 요구사항: 2개** CART-05, SEC-07
 - 문서에 없는 ID를 단 테스트: 없음
 
@@ -36,12 +36,12 @@
 | CPN-03 | **주문 1건에 쿠폰 1장** — 중복 적용 불가 (사용자 결정 2026-12-05). | ✅ | 1 | 0 |
 | CPN-04 | 같은 쿠폰은 사용자당 1회. 선착순 수량(usage_limit)은 동시 요청에서도 초과되지 않는다. | ✅ | 3 | 0 |
 | CPN-05 | 결제 전 취소·만료 시 쿠폰을 돌려준다. 결제 후 취소 시에는 돌려주지 않는다. | ✅ | 3 | 0 |
-| PAY-01 | PG는 어댑터 인터페이스로 추상화한다: `MockPG`(자체)와 `TossPG`(Sandbox)를 `PG_P… | ✅ 3단계(Mock) / ⏳ 4단계(Toss) | 7 | 3 |
-| PAY-02 | 결제 승인 시 서버에 저장된 주문 금액과 요청 금액이 다르면 **PG를 호출하기 전에** 거부한다(금액 변조… | ✅ 3단계 | 1 | 0 |
+| PAY-01 | PG는 어댑터 인터페이스로 추상화한다: `MockPG`(자체)와 `TossPG`(Sandbox)를 `PG_P… | ✅ 3단계(Mock) / ✅ 4단계(Toss Sandbox) | 10 | 3 |
+| PAY-02 | 결제 승인 시 서버에 저장된 주문 금액과 요청 금액이 다르면 **PG를 호출하기 전에** 거부한다(금액 변조… | ✅ 3단계 | 2 | 0 |
 | PAY-03 | 같은 주문에 대한 승인 요청이 중복으로 들어와도 결제는 1건만 생성한다. `Idempotency-Key` 필… | ✅ 3단계 | 7 | 0 |
 | PAY-04 | 전체 취소와 부분 취소(금액 기준)를 지원한다. 누적 취소 금액은 결제 금액을 넘을 수 없다(동시 요청 포함… | ✅ 3단계 | 9 | 1 |
 | PAY-07 | PG 승인 후 DB 반영이 실패하면 PG에 즉시 승인 취소(망취소)를 요청한다. 망취소도 못 했으면 웹훅·대… | ✅ 5단계 검증 | 1 | 0 |
-| PAY-05 | 웹훅을 수신해 결제 상태를 동기화한다. 서명을 검증하고, 같은 이벤트가 중복으로 와도 한 번만 반영하며, 본… | ✅ 5단계(Mock PG) / ⏳ 4단계(Toss) | 7 | 0 |
+| PAY-05 | 웹훅을 수신해 결제 상태를 동기화한다. 서명을 검증하고, 같은 이벤트가 중복으로 와도 한 번만 반영하며, 본… | ✅ 5단계(Mock PG) / 🟡 4단계(Toss: 서명·중복·재조회 구현, 실제 토스 웹훅 수신 미검증) | 11 | 0 |
 | PAY-06 | 카드번호 등 결제수단 원본은 저장하지 않는다. PG 키는 환경변수로만 받는다. | 원칙(전 단계) | 1 | 0 |
 | SHIP-01 | 관리자가 `PAID → PREPARING → SHIPPED → DELIVERED` 순서로 상태를 바꾼다. 관… | ✅ 2단계 | 3 | 0 |
 | QA-01 | 테스트 데이터 초기화: 모든 데이터를 지우고 기본 시드(관리자 1, 고객 2, 상품 30)를 넣는다. | ✅ | 2 | 0 |
@@ -274,7 +274,7 @@
 - `tests/api/test_refunds.py::test_refund_does_not_restore_coupon`
 
 </details>
-<details><summary>PAY-01 (10)</summary>
+<details><summary>PAY-01 (13)</summary>
 
 - `tests/api/test_faults_domain.py::test_forced_decline_overrides_success_card`
 - `tests/api/test_payments.py::test_payment_success_marks_order_paid`
@@ -283,14 +283,18 @@
 - `tests/api/test_payments.py::test_already_paid_order`
 - `tests/api/test_payments.py::test_payment_key_of_other_order_rejected_by_pg`
 - `tests/api/test_payments.py::test_payment_vs_expiry_race`
+- `tests/api/test_toss_sandbox.py::test_config_gives_public_client_key_only`
+- `tests/api/test_toss_sandbox.py::test_unknown_toss_payment_key_is_rejected_by_real_toss`
+- `tests/api/test_toss_sandbox.py::test_mock_payments_still_work_when_toss_enabled`
 - `defectlens-export.spec.ts › PAY-01 결제 후 주문 상태 미반영 장애 화면을 내보낸다 (주문번호는 무시 영역 후보)`
 - `payments.spec.ts › PAY-01/PAY-04 결제하면 결제 완료가 되고, 환불하면 취소됨이 된다`
 - `payments.spec.ts › PAY-01 카드 거절이면 결제 실패가 되고, 정상 카드로 재결제할 수 있다`
 
 </details>
-<details><summary>PAY-02 (1)</summary>
+<details><summary>PAY-02 (2)</summary>
 
 - `tests/api/test_payments.py::test_amount_tampering_rejected_before_pg`
+- `tests/api/test_toss_sandbox.py::test_tampered_amount_is_blocked_before_calling_toss`
 
 </details>
 <details><summary>PAY-03 (7)</summary>
@@ -323,7 +327,7 @@
 - `tests/api/test_faults_domain.py::test_db_failure_after_approval_is_compensated`
 
 </details>
-<details><summary>PAY-05 (7)</summary>
+<details><summary>PAY-05 (11)</summary>
 
 - `tests/api/test_faults_domain.py::test_db_failure_without_compensation_recovered_by_webhook`
 - `tests/api/test_faults_domain.py::test_dropped_webhook_recovered_by_reconcile`
@@ -332,6 +336,10 @@
 - `tests/api/test_faults_domain.py::test_delayed_webhook_eventually_fixes_mismatch`
 - `tests/api/test_faults_domain.py::test_forged_webhook_rejected`
 - `tests/api/test_faults_domain.py::test_refund_webhook_is_consistent`
+- `tests/api/test_toss_sandbox.py::test_webhook_body_is_not_trusted_unknown_payment_ignored`
+- `tests/api/test_toss_sandbox.py::test_webhook_same_body_twice_is_processed_once`
+- `tests/api/test_toss_sandbox.py::test_webhook_forged_signature_rejected`
+- `tests/api/test_toss_sandbox.py::test_reconcile_covers_toss_without_breaking`
 
 </details>
 <details><summary>PAY-06 (1)</summary>

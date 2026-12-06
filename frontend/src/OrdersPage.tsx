@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
-import { api, ApiError, STATUS_LABEL, won, type Order, type OrderDetail } from "./api";
+import { api, ApiError, STATUS_LABEL, won, type Order, type OrderDetail, type PaymentConfig } from "./api";
+import { requestTossPayment } from "./tossPay";
 
 const CANCELLABLE = new Set(["PENDING_PAYMENT", "PAYMENT_FAILED"]);
 const PAYABLE = CANCELLABLE;
@@ -15,6 +16,7 @@ export default function OrdersPage({ onNotice }: { onNotice: (m: string) => void
   const [scenario, setScenario] = useState<string>("SUCCESS");
   const [busy, setBusy] = useState<string | null>(null);
   const [details, setDetails] = useState<Record<string, OrderDetail>>({});
+  const [payConfig, setPayConfig] = useState<PaymentConfig | null>(null);
 
   const toggleDetail = async (orderNo: string) => {
     if (details[orderNo]) {
@@ -32,6 +34,7 @@ export default function OrdersPage({ onNotice }: { onNotice: (m: string) => void
   const load = () => api.orders().then(setOrders).catch(() => onNotice("주문내역을 불러오지 못했습니다"));
   useEffect(() => {
     load();
+    api.paymentConfig().then(setPayConfig).catch(() => setPayConfig(null)); // 실패하면 Mock 결제만
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -60,6 +63,20 @@ export default function OrdersPage({ onNotice }: { onNotice: (m: string) => void
     load();
   };
 
+  // 토스 Sandbox 결제창으로 이동한다. 결과는 successUrl로 돌아와 App이 승인한다(tossPay.ts).
+  const payToss = async (o: Order) => {
+    const key = payConfig?.toss.client_key;
+    if (!key) return;
+    setBusy(o.order_no);
+    try {
+      await requestTossPayment(key, o);
+    } catch (err) {
+      // 구매자가 결제창을 닫으면 SDK가 오류(USER_CANCEL 등)를 던진다
+      onNotice(err instanceof Error ? `토스 결제창: ${err.message}` : "토스 결제창을 열지 못했습니다");
+      setBusy(null);
+    }
+  };
+
   const refund = async (o: Order) => {
     setBusy(o.order_no);
     try {
@@ -81,7 +98,7 @@ export default function OrdersPage({ onNotice }: { onNotice: (m: string) => void
   return (
     <>
     <label className="inline muted">
-      Mock PG 시나리오
+      Mock PG 시나리오 ("결제하기" 버튼)
       <select data-testid="pg-scenario" value={scenario} onChange={(e) => setScenario(e.target.value)}>
         {SCENARIOS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
       </select>
@@ -105,6 +122,9 @@ export default function OrdersPage({ onNotice }: { onNotice: (m: string) => void
           <div className="actions">
             {PAYABLE.has(o.status) && (
               <button data-testid="order-pay" className="primary" disabled={busy === o.order_no} onClick={() => pay(o)}>결제하기</button>
+            )}
+            {PAYABLE.has(o.status) && payConfig?.toss.enabled && (
+              <button data-testid="order-pay-toss" disabled={busy === o.order_no} onClick={() => payToss(o)}>토스 결제(Sandbox)</button>
             )}
             {CANCELLABLE.has(o.status) && (
               <button data-testid="order-cancel" onClick={() => cancel(o.order_no)}>주문 취소</button>

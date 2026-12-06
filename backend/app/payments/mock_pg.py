@@ -121,8 +121,3 @@ class MockPG:
                               .order_by(MockPgTransaction.id)).all()
             return [_state(t) for t in rows]
 
-
-def get_gateway():
-    if settings.pg_provider == "mock":
-        return MockPG()
-    raise RuntimeError(f"지원하지 않는 PG_PROVIDER: {settings.pg_provider} (toss는 4단계)")

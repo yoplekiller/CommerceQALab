@@ -15,7 +15,12 @@ class Settings(BaseSettings):
     qa_token: str = "local-qa-token"
     order_payment_ttl_seconds: int = 300  # 결제 대기 만료 (테스트 환경이라 5분)
     expiry_sweep_interval_seconds: int = 30
-    pg_provider: str = "mock"  # mock | toss(4단계)
+    pg_provider: str = "mock"  # 화면의 기본 결제 방식: mock | toss (4단계). 기존 결제는 결제키로 PG를 고른다
+    # 토스페이먼츠 테스트 키 (개발자센터 'API 개별 연동 키'). 비어 있으면 토스 결제 버튼이 꺼진다
+    toss_client_key: str = ""  # 브라우저 결제창용 — 공개되는 키
+    toss_secret_key: str = ""  # 서버 전용 — 로그·응답에 넣지 않는다
+    toss_security_key: str = ""  # 웹훅 서명 검증용 '보안 키'
+    toss_api_base: str = "https://api.tosspayments.com"
     mock_pg_webhook_url: str = "http://localhost:8000/api/webhooks/mock-pg"  # 빈 값이면 웹훅 끔
     mock_pg_webhook_secret: str = "local-webhook-secret"
     login_max_failures: int = 5  # 연속 실패 N회 → 잠금 (AUTH-06)
@@ -27,6 +32,20 @@ class Settings(BaseSettings):
         # urlopen은 file:// 등도 열 수 있다 → http(s)만 허용 (Bandit B310)
         if v and not v.startswith(("http://", "https://")):
             raise ValueError("mock_pg_webhook_url은 http(s)만 허용")
+        return v
+
+    @field_validator("toss_api_base")
+    @classmethod
+    def _https_only(cls, v: str) -> str:
+        if not v.startswith("https://"):
+            raise ValueError("toss_api_base는 https만 허용")
+        return v
+
+    @field_validator("pg_provider")
+    @classmethod
+    def _known_pg(cls, v: str) -> str:
+        if v not in ("mock", "toss"):
+            raise ValueError("PG_PROVIDER는 mock | toss")
         return v
 
     @property

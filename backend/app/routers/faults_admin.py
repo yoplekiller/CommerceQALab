@@ -7,10 +7,10 @@ from sqlalchemy.orm import Session
 
 from .. import faults
 from ..db import get_db
-from ..payments.mock_pg import get_gateway
+from ..payments.gateway import all_gateways
 from ..security import require_admin
 from ..services.orders import integrity_report
-from ..services.payments import reconcile
+from ..services.payments import reconcile, toss_reconcile_targets
 
 
 class FaultIn(BaseModel):
@@ -40,7 +40,11 @@ def build(prefix: str, dependency) -> APIRouter:
 
     @r.post("/jobs/reconcile")
     def run_reconcile(db: Session = Depends(get_db)):
-        return {"fixed": reconcile(db, get_gateway())}
+        fixed = []
+        for pg in all_gateways():
+            targets = toss_reconcile_targets(db) if pg.provider == "TOSS" else None
+            fixed += reconcile(db, pg, targets)
+        return {"fixed": fixed}
 
     return r
 

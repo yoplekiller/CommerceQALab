@@ -22,6 +22,7 @@ export type Fault = {
   params: Record<string, string | number | boolean>;
 };
 export type Integrity = { ok: boolean; issues: Record<string, unknown>[] };
+export type PaymentConfig = { default_provider: string; toss: { enabled: boolean; client_key: string | null } };
 export type CouponQuote = { code: string; name: string; items_amount: number; discount_amount: number; total_amount: number };
 
 export class ApiError extends Error {
@@ -81,6 +82,7 @@ export const api = {
       method: "POST", body: JSON.stringify({ payment_key, order_no, amount }),
       headers: { "Idempotency-Key": idempotencyKey },
     }),
+  paymentConfig: () => request<PaymentConfig>("/payments/config"),
   cancelPayment: (payment_key: string, reason: string, cancel_amount?: number) =>
     request<Payment>(`/payments/${payment_key}/cancel`, {
       method: "POST", body: JSON.stringify(cancel_amount ? { reason, cancel_amount } : { reason }),
