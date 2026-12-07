@@ -21,7 +21,7 @@ PUBLIC = {
     ("GET", "/api/products/{product_id}"),
     ("POST", "/api/mock-pg/checkout"),  # PG 결제창 흉내 (실제 PG도 인증 없이 결제창을 띄움)
     ("POST", "/api/webhooks/mock-pg"),  # 서명으로 보호 (test_faults_domain의 위조 웹훅 테스트)
-    ("POST", "/api/webhooks/toss"),  # 토스 서버가 호출 — 서명(오면 검증) + 본문 불신·토스 재조회 (test_toss_sandbox)
+    ("POST", "/api/webhooks/toss"),  # 토스 서버가 호출 — 서명 필수 + 본문 불신·토스 재조회 (test_toss_sandbox)
 }
 
 

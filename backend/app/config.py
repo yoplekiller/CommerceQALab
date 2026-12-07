@@ -14,6 +14,10 @@ class Settings(BaseSettings):
     jwt_expire_minutes: int = 60
     qa_token: str = "local-qa-token"
     order_payment_ttl_seconds: int = 300  # 결제 대기 만료 (테스트 환경이라 5분)
+    # 외부 결제창(토스)을 열 때 결제 기한 연장: 카드사 앱 인증이 5분을 넘길 수 있다 (토스는 인증 후 10분 안 승인).
+    # 반복 호출로 재고를 무한히 묶지 못하게 주문 생성 시점 기준 상한을 둔다.
+    payment_window_seconds: int = 900  # 결제창을 연 시점부터 15분
+    payment_window_max_seconds: int = 1200  # 주문 생성부터 최대 20분
     expiry_sweep_interval_seconds: int = 30
     pg_provider: str = "mock"  # 화면의 기본 결제 방식: mock | toss (4단계). 기존 결제는 결제키로 PG를 고른다
     # 토스페이먼츠 테스트 키 (개발자센터 'API 개별 연동 키'). 비어 있으면 토스 결제 버튼이 꺼진다

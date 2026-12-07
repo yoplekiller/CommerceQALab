@@ -94,6 +94,8 @@ export const api = {
   integrity: () => request<Integrity>("/admin/integrity"),
   reconcile: () => request<{ fixed: Record<string, string>[] }>("/admin/jobs/reconcile", { method: "POST" }),
   cancelOrder: (orderNo: string) => request<Order>(`/orders/${orderNo}/cancel`, { method: "POST" }),
+  // 외부 결제창(토스)을 열기 직전: 결제 기한을 늘린다 (카드사 앱 인증이 5분을 넘길 수 있음, ORD-05)
+  openPaymentWindow: (orderNo: string) => request<Order>(`/orders/${orderNo}/payment-window`, { method: "POST" }),
 };
 
 export const won = (n: number) => `${n.toLocaleString("ko-KR")}원`;

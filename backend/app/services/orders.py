@@ -120,6 +120,28 @@ def lock_order(db: Session, order_no: str, user_id: int | None = None) -> Order:
     return order
 
 
+def open_payment_window(db: Session, order_no: str, user_id: int) -> Order:
+    """외부 결제창을 열기 직전 호출: 결제 기한을 지금+15분으로 늘린다(주문 생성+20분 상한).
+    카드 인증을 마쳤는데 주문이 먼저 만료돼 결제가 실패하는 문제(2026-12-07 실결제 2회 실패) 방지.
+    이미 만료된 주문은 살리지 않는다 — 만료 배치가 재고를 돌려줬을 수 있다."""
+    order = lock_order(db, order_no, user_id)
+    if order.status not in BEFORE_PAYMENT:
+        raise AppError(409, "ORDER_NOT_PAYABLE", "결제할 수 없는 주문입니다", {"status": order.status})
+    now = utcnow()
+    if order.expires_at <= now:
+        raise AppError(409, "ORDER_EXPIRED", "결제 기한이 지난 주문입니다")
+    order.expires_at = extended_expiry(order.created_at, order.expires_at, now)
+    db.commit()
+    db.refresh(order)
+    return order
+
+
+def extended_expiry(created_at, expires_at, now):
+    """결제창 연장 후 기한 = min(지금+15분, 생성+20분), 단 기존 기한보다 줄이지 않는다."""
+    cap = created_at + timedelta(seconds=settings.payment_window_max_seconds)
+    return max(expires_at, min(now + timedelta(seconds=settings.payment_window_seconds), cap))
+
+
 def _release_stock(db: Session, order: Order) -> None:
     """이 주문이 아직 쥐고 있는 예약 재고(RESERVE - RELEASE)를 모두 돌려준다. 여러 번 불려도 안전."""
     rows = db.execute(

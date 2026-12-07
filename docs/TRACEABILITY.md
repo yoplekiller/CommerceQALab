@@ -3,7 +3,7 @@
 > `python integrations/autotc/traceability.py matrix` 로 다시 만든다. 손으로 고치지 말 것.
 > API = pytest `req` 마커(수집 기준, parametrize는 1개로 셈), E2E = Playwright 제목 앞 ID. 테스트가 요구사항을 **충분히** 검증하는지는 이 표가 말해 주지 않는다 — 연결 여부만 보여 준다.
 
-- 요구사항 50개 (구현·원칙 50개) · ID가 붙은 API 테스트 함수 176개
+- 요구사항 51개 (구현·원칙 51개) · ID가 붙은 API 테스트 함수 188개
 - **연결된 테스트가 없는 구현 요구사항: 2개** CART-05, SEC-07
 - 문서에 없는 ID를 단 테스트: 없음
 
@@ -29,6 +29,7 @@
 | ORD-02 | 주문 상태는 [04_STATE_MACHINE.md](04_STATE_MACHINE.md)에 정의된 전이만 허… | ✅ 2단계 | 6 | 1 |
 | ORD-03 | 결제가 **5분**(`ORDER_PAYMENT_TTL_SECONDS`, 테스트 환경 기준으로 결정) 안에 되… | ✅ 2단계 | 6 | 0 |
 | ORD-04 | 내 주문 목록(최신순)·상세(상태 이력 포함)를 조회한다. 남의 주문은 404. | ✅ 2단계 | 2 | 0 |
+| ORD-05 | 외부 결제창(토스)을 열기 직전 결제 기한을 **지금+15분**으로 늘린다(주문 생성+20분 상한, 줄이지 … | ✅ 4단계 후속 | 6 | 0 |
 | STK-01 | 재고는 음수가 될 수 없다. 동시 주문에서도 초과 판매(overselling)가 없어야 한다(행 잠금 + S… | ✅ 2단계 | 7 | 0 |
 | STK-02 | 모든 재고 변동은 `stock_movements` 원장에 남긴다(INITIAL·RESERVE·RELEASE·… | ✅ 2단계 | 4 | 0 |
 | CPN-01 | 정액(FIXED)·정률(PERCENT, 원 단위 절사, 상한 있음) 할인. 할인액은 상품 금액을 넘지 않는다… | ✅ | 3 | 1 |
@@ -36,12 +37,12 @@
 | CPN-03 | **주문 1건에 쿠폰 1장** — 중복 적용 불가 (사용자 결정 2026-12-05). | ✅ | 1 | 0 |
 | CPN-04 | 같은 쿠폰은 사용자당 1회. 선착순 수량(usage_limit)은 동시 요청에서도 초과되지 않는다. | ✅ | 3 | 0 |
 | CPN-05 | 결제 전 취소·만료 시 쿠폰을 돌려준다. 결제 후 취소 시에는 돌려주지 않는다. | ✅ | 3 | 0 |
-| PAY-01 | PG는 어댑터 인터페이스로 추상화한다: `MockPG`(자체)와 `TossPG`(Sandbox)를 `PG_P… | ✅ 3단계(Mock) / ✅ 4단계(Toss Sandbox) | 10 | 3 |
+| PAY-01 | PG는 어댑터 인터페이스로 추상화한다: `MockPG`(자체)와 `TossPG`(Sandbox)를 `PG_P… | ✅ 3단계(Mock) / ✅ 4단계(Toss Sandbox) | 11 | 3 |
 | PAY-02 | 결제 승인 시 서버에 저장된 주문 금액과 요청 금액이 다르면 **PG를 호출하기 전에** 거부한다(금액 변조… | ✅ 3단계 | 2 | 0 |
 | PAY-03 | 같은 주문에 대한 승인 요청이 중복으로 들어와도 결제는 1건만 생성한다. `Idempotency-Key` 필… | ✅ 3단계 | 7 | 0 |
-| PAY-04 | 전체 취소와 부분 취소(금액 기준)를 지원한다. 누적 취소 금액은 결제 금액을 넘을 수 없다(동시 요청 포함… | ✅ 3단계 | 9 | 1 |
+| PAY-04 | 전체 취소와 부분 취소(금액 기준)를 지원한다. 누적 취소 금액은 결제 금액을 넘을 수 없다(동시 요청 포함… | ✅ 3단계 | 10 | 1 |
 | PAY-07 | PG 승인 후 DB 반영이 실패하면 PG에 즉시 승인 취소(망취소)를 요청한다. 망취소도 못 했으면 웹훅·대… | ✅ 5단계 검증 | 1 | 0 |
-| PAY-05 | 웹훅을 수신해 결제 상태를 동기화한다. 서명을 검증하고, 같은 이벤트가 중복으로 와도 한 번만 반영하며, 본… | ✅ 5단계(Mock PG) / 🟡 4단계(Toss: 서명·중복·재조회 구현, 실제 토스 웹훅은 개인 개발자 키라 미수신 — 상점 계약 필요) | 11 | 0 |
+| PAY-05 | 웹훅을 수신해 결제 상태를 동기화한다. 서명을 검증하고, 같은 이벤트가 중복으로 와도 한 번만 반영하며, 본… | ✅ 5단계(Mock PG) / 🟡 4단계(Toss: 서명·중복·재조회 구현, 실제 토스 웹훅은 개인 개발자 키라 미수신 — 상점 계약 필요) | 15 | 0 |
 | PAY-06 | 카드번호 등 결제수단 원본은 저장하지 않는다. PG 키는 환경변수로만 받는다. | 원칙(전 단계) | 1 | 0 |
 | SHIP-01 | 관리자가 `PAID → PREPARING → SHIPPED → DELIVERED` 순서로 상태를 바꾼다. 관… | ✅ 2단계 | 3 | 0 |
 | QA-01 | 테스트 데이터 초기화: 모든 데이터를 지우고 기본 시드(관리자 1, 고객 2, 상품 30)를 넣는다. | ✅ | 2 | 0 |
@@ -54,7 +55,7 @@
 | QA-08 | 데이터 셋업 API(외부 QA 도구 연동용, `X-QA-Token`): 회원·1회용 쿠폰 생성, 상품 재고 … | ✅ 7단계 | 13 | 0 |
 | SEC-01 | SQL Injection: 모든 쿼리는 ORM 바인딩만 쓰고, 정렬 컬럼은 화이트리스트로만 받는다. 페이로드… | ✅ 1단계 / 6단계 확장 | 10 | 0 |
 | SEC-02 | XSS: API는 입력을 HTML로 렌더링하지 않고, 프론트는 React 기본 escape만 사용한다(`da… | ✅ 6단계 | 6 | 2 |
-| SEC-03 | IDOR: 다른 사용자의 장바구니·주문·결제에 접근하면 404 (없는 리소스와 같은 응답). OpenAPI의… | ✅ 6단계 (전 리소스 + 자동 매트릭스) | 8 | 0 |
+| SEC-03 | IDOR: 다른 사용자의 장바구니·주문·결제에 접근하면 404 (없는 리소스와 같은 응답). OpenAPI의… | ✅ 6단계 (전 리소스 + 자동 매트릭스) | 9 | 0 |
 | SEC-04 | 결제 금액 변조 방어 (PAY-02) | ✅ 3단계 | 3 | 0 |
 | SEC-05 | 인증·세션: 만료·위조 토큰 거부, 비밀번호 해시 저장, 응답에 해시 비노출. 토큰의 role은 믿지 않고 … | ✅ 1단계 / 6단계 확장 | 4 | 0 |
 | SEC-06 | 의도적 취약 모드는 QA 관리자 토글로만 켜고 기본값은 꺼짐, `APP_ENV=production`이면 동작… | ✅ 5·6단계 | 7 | 0 |
@@ -221,6 +222,16 @@
 - `tests/api/test_orders.py::test_my_orders_newest_first`
 
 </details>
+<details><summary>ORD-05 (6)</summary>
+
+- `tests/api/test_payment_window.py::test_extends_deadline_to_15_minutes`
+- `tests/api/test_payment_window.py::test_repeated_calls_never_exceed_cap`
+- `tests/api/test_payment_window.py::test_extended_order_survives_expiry_job`
+- `tests/api/test_payment_window.py::test_expired_order_is_not_revived`
+- `tests/api/test_payment_window.py::test_paid_order_rejected`
+- `tests/api/test_payment_window.py::test_other_users_order_is_404`
+
+</details>
 <details><summary>STK-01 (7)</summary>
 
 - `tests/api/test_faults_domain.py::test_unsafe_reservation_reproduces_overselling`
@@ -274,7 +285,7 @@
 - `tests/api/test_refunds.py::test_refund_does_not_restore_coupon`
 
 </details>
-<details><summary>PAY-01 (13)</summary>
+<details><summary>PAY-01 (14)</summary>
 
 - `tests/api/test_faults_domain.py::test_forced_decline_overrides_success_card`
 - `tests/api/test_payments.py::test_payment_success_marks_order_paid`
@@ -286,6 +297,7 @@
 - `tests/api/test_toss_sandbox.py::test_config_gives_public_client_key_only`
 - `tests/api/test_toss_sandbox.py::test_unknown_toss_payment_key_is_rejected_by_real_toss`
 - `tests/api/test_toss_sandbox.py::test_mock_payments_still_work_when_toss_enabled`
+- `tests/api/test_toss_sandbox.py::test_without_toss_keys_order_checks_run_first_then_pg_error`
 - `defectlens-export.spec.ts › PAY-01 결제 후 주문 상태 미반영 장애 화면을 내보낸다 (주문번호는 무시 영역 후보)`
 - `payments.spec.ts › PAY-01/PAY-04 결제하면 결제 완료가 되고, 환불하면 취소됨이 된다`
 - `payments.spec.ts › PAY-01 카드 거절이면 결제 실패가 되고, 정상 카드로 재결제할 수 있다`
@@ -308,7 +320,7 @@
 - `tests/api/test_payments.py::test_concurrent_confirm_different_keys_single_payment`
 
 </details>
-<details><summary>PAY-04 (10)</summary>
+<details><summary>PAY-04 (11)</summary>
 
 - `tests/api/test_refunds.py::test_full_cancel_refunds_and_restores_stock`
 - `tests/api/test_refunds.py::test_partial_cancels_then_rest`
@@ -319,6 +331,7 @@
 - `tests/api/test_refunds.py::test_concurrent_partial_cancels_cannot_exceed_balance`
 - `tests/api/test_refunds.py::test_refund_does_not_restore_coupon`
 - `tests/api/test_refunds.py::test_admin_can_cancel_any_payment`
+- `tests/api/test_toss_sandbox.py::test_without_toss_keys_unknown_payment_cancel_is_404`
 - `payments.spec.ts › PAY-01/PAY-04 결제하면 결제 완료가 되고, 환불하면 취소됨이 된다`
 
 </details>
@@ -327,7 +340,7 @@
 - `tests/api/test_faults_domain.py::test_db_failure_after_approval_is_compensated`
 
 </details>
-<details><summary>PAY-05 (11)</summary>
+<details><summary>PAY-05 (15)</summary>
 
 - `tests/api/test_faults_domain.py::test_db_failure_without_compensation_recovered_by_webhook`
 - `tests/api/test_faults_domain.py::test_dropped_webhook_recovered_by_reconcile`
@@ -338,8 +351,12 @@
 - `tests/api/test_faults_domain.py::test_refund_webhook_is_consistent`
 - `tests/api/test_toss_sandbox.py::test_webhook_body_is_not_trusted_unknown_payment_ignored`
 - `tests/api/test_toss_sandbox.py::test_webhook_same_body_twice_is_processed_once`
+- `tests/api/test_toss_sandbox.py::test_webhook_without_signature_rejected`
 - `tests/api/test_toss_sandbox.py::test_webhook_forged_signature_rejected`
+- `tests/api/test_toss_sandbox.py::test_webhook_tampered_body_rejected`
+- `tests/api/test_toss_sandbox.py::test_webhook_stale_transmission_time_rejected`
 - `tests/api/test_toss_sandbox.py::test_reconcile_covers_toss_without_breaking`
+- `tests/api/test_toss_sandbox.py::test_without_security_key_webhook_is_refused`
 
 </details>
 <details><summary>PAY-06 (1)</summary>
@@ -458,7 +475,7 @@
 - `security.spec.ts › SEC-02 환불 사유에 저장된 스크립트는 화면에 글자 그대로 보이고 실행되지 않는다 (저장형)`
 
 </details>
-<details><summary>SEC-03 (8)</summary>
+<details><summary>SEC-03 (9)</summary>
 
 - `tests/api/test_access_control.py::test_idor_orders_payments_cart`
 - `tests/api/test_access_control.py::test_idor_response_same_as_nonexistent`
@@ -467,6 +484,7 @@
 - `tests/api/test_payments.py::test_cannot_pay_other_users_order`
 - `tests/api/test_refunds.py::test_other_user_cannot_cancel_payment`
 - `tests/api/test_security_injection.py::test_sqli_path_params`
+- `tests/api/test_toss_sandbox.py::test_without_toss_keys_unknown_payment_cancel_is_404`
 - `tests/api/test_vuln_modes.py::test_idor_orders_mode`
 
 </details>

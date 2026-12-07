@@ -69,8 +69,16 @@ export default function OrdersPage({ onNotice }: { onNotice: (m: string) => void
     if (!key) return;
     setBusy(o.order_no);
     try {
-      await requestTossPayment(key, o);
+      // 결제창을 열기 전에 기한부터 늘린다. 만료·결제된 주문이면 여기서 409 → 결제창을 열지 않음
+      const extended = await api.openPaymentWindow(o.order_no);
+      await requestTossPayment(key, extended);
     } catch (err) {
+      if (err instanceof ApiError) {
+        onNotice(err.message);
+        setBusy(null);
+        load();
+        return;
+      }
       // 구매자가 결제창을 닫으면 SDK가 오류(USER_CANCEL 등)를 던진다
       onNotice(err instanceof Error ? `토스 결제창: ${err.message}` : "토스 결제창을 열지 못했습니다");
       setBusy(null);

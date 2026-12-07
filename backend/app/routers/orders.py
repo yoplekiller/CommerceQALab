@@ -58,6 +58,12 @@ def my_order(order_no: str, user: User = Depends(get_current_user), db: Session 
     return order_out(order, db, detail=True)
 
 
+@router.post("/api/orders/{order_no}/payment-window", response_model=OrderOut)
+def open_payment_window(order_no: str, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    """외부 결제창(토스)을 열기 직전 호출 → 결제 기한 연장 (지금+15분, 주문 생성+20분 상한). ORD-05."""
+    return order_out(svc.open_payment_window(db, order_no, user.id))
+
+
 @router.post("/api/orders/{order_no}/cancel", response_model=OrderDetailOut)
 def cancel_order(order_no: str, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     """사용자 취소: 결제 전(PENDING_PAYMENT/PAYMENT_FAILED)만 가능. 결제 후 취소는 3단계(환불)."""

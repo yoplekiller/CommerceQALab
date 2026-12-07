@@ -95,6 +95,7 @@ Cart 응답 — 금액은 서버가 현재 가격으로 계산:
 | GET | `/api/orders` | 필요 | - | `200 Order[]` 최신순 |
 | GET | `/api/orders/{order_no}` | 필요 | - | `200 Order + history[]` · 404(없음/남의 주문) |
 | POST | `/api/orders/{order_no}/cancel` | 필요 | - | `200` · 409 `INVALID_STATE_TRANSITION`(결제 후) · 404 |
+| POST | `/api/orders/{order_no}/payment-window` | 필요 | - | 토스 결제창 열기 직전 결제 기한 연장(지금+15분, 생성+20분 상한, ORD-05). `200`(OrderOut) · 409 `ORDER_EXPIRED` · 409 `ORDER_NOT_PAYABLE` · 404(남의 주문) |
 
 Order 응답:
 ```json
@@ -227,5 +228,5 @@ HTTP 장애 응답: `{"code": "...", "message": "[장애 주입] ...", "detail":
 
 | 단계 | Method | Path | 설명 |
 |---|---|---|---|
-| 4 ✅ | POST | `/api/webhooks/toss` | 토스 웹훅 수신 → 5단계 `sync_from_pg` 재사용 |
+| 4 ✅ | POST | `/api/webhooks/toss` | 토스 웹훅 수신 → 5단계 `sync_from_pg` 재사용. **서명 필수**(없음·위조·변조 401 `INVALID_SIGNATURE`, 전송 시각 ±5분 밖 401 `STALE_WEBHOOK`, 보안 키 미설정 503) |
 | 4 ✅ | GET | `/api/payments/config` | 로그인 필요. 화면 결제 방식 + 토스 **클라이언트 키**(공개 키)만. 시크릿 키는 내려주지 않음 |

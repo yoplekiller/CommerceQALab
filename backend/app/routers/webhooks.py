@@ -81,17 +81,18 @@ async def toss_webhook(
     transmission_time: str | None = Header(None, alias="tosspayments-webhook-transmission-time"),
 ):
     """토스 웹훅 (4단계). 본문은 믿지 않고 paymentKey만 꺼내 토스에 재조회한 뒤 sync_from_pg로 맞춘다.
-    - 서명 헤더가 오면 보안 키로 검증하고, 틀리면 401. 결제 상태 웹훅에 서명이 안 오는 경우가 있어
-      헤더가 없으면 받되(재조회가 방어선) 로그를 남긴다.
+    - 서명 필수: 토스 문서 "모든 웹훅 이벤트에 서명 헤더가 있다". 처음엔 '없으면 받되 재조회로 방어'였으나
+      서명 없는 위조 요청이 우리 서버가 토스 조회 API를 대신 호출하게 만드는 경로라 막았다(2026-12-07 사용자 결정).
+    - 서명이 맞아도 전송 시각이 5분 넘게 차이 나면 거부(재전송 공격).
     - PAYMENT_STATUS_CHANGED 본문에는 eventId가 없다 → 본문 SHA-256을 이벤트 ID로 쓴다(재전송 본문은 같다)."""
     body = await request.body()
-    if signature:
-        if not verify_webhook_signature(body, transmission_time or "", signature, settings.toss_security_key):
-            raise AppError(401, "INVALID_SIGNATURE", "웹훅 서명이 올바르지 않습니다")
-        if not _toss_time_ok(transmission_time or ""):
-            raise AppError(401, "STALE_WEBHOOK", "웹훅 전송 시각이 너무 오래되었습니다")
-    else:
-        log.info("toss webhook without signature header — 본문을 믿지 않고 PG 재조회로만 반영")
+    if not settings.toss_security_key:  # 검증할 키가 없으면 어떤 웹훅도 믿을 수 없다
+        raise AppError(503, "TOSS_NOT_CONFIGURED", "토스 웹훅이 설정되지 않았습니다")
+    if not verify_webhook_signature(body, transmission_time or "", signature or "", settings.toss_security_key):
+        log.warning("toss webhook rejected: signature %s", "invalid" if signature else "missing")
+        raise AppError(401, "INVALID_SIGNATURE", "웹훅 서명이 올바르지 않습니다")
+    if not _toss_time_ok(transmission_time or ""):
+        raise AppError(401, "STALE_WEBHOOK", "웹훅 전송 시각이 너무 오래되었습니다")
     try:
         raw = json.loads(body)
         data = raw.get("data") or {}
