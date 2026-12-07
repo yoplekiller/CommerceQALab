@@ -1,0 +1,12 @@
+# 실제 토스 웹훅을 로컬에서 받기 위한 ngrok 트래픽 정책 (4단계 PAY-05 실측용)
+# 사용: ngrok http 8000 --traffic-policy-file scripts/ngrok-toss-webhook.yml
+# 외부에 여는 건 POST /api/webhooks/toss 하나뿐 — 나머지(로그인·QA API·관리자 등)는 404.
+# 터널은 테스트하는 동안만 켜고, 끝나면 바로 끈다.
+on_http_request:
+  - expressions:
+      - "!(req.url.path == '/api/webhooks/toss' && req.method == 'POST')"
+    actions:
+      - type: custom-response
+        config:
+          status_code: 404
+          body: "not found"
