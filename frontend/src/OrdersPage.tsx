@@ -82,6 +82,8 @@ export default function OrdersPage({ onNotice }: { onNotice: (m: string) => void
       // 구매자가 결제창을 닫으면 SDK가 오류(USER_CANCEL 등)를 던진다
       onNotice(err instanceof Error ? `토스 결제창: ${err.message}` : "토스 결제창을 열지 못했습니다");
       setBusy(null);
+      // 기한은 이미 서버에서 늘어났다 → 목록을 다시 불러와야 화면 기한도 맞는다 (12-08 브라우저 확인에서 발견)
+      load();
     }
   };
 
@@ -125,7 +127,7 @@ export default function OrdersPage({ onNotice }: { onNotice: (m: string) => void
             {" · "}결제금액 <strong data-testid="order-total">{won(o.total_amount)}</strong>
           </p>
           {o.status === "PENDING_PAYMENT" && (
-            <p className="muted">결제 기한 {new Date(o.expires_at).toLocaleTimeString("ko-KR")}</p>
+            <p className="muted" data-testid="order-expires">결제 기한 {new Date(o.expires_at).toLocaleTimeString("ko-KR")}</p>
           )}
           <div className="actions">
             {PAYABLE.has(o.status) && (

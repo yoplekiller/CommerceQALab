@@ -17,3 +17,9 @@ export async function loginUi(page: Page, user = USER1) {
   await page.getByTestId("submit").click();
   await expect(page.getByTestId("user-email")).toHaveText(user.email);
 }
+
+// 결제 기한을 과거로 당긴다 (만료 배치는 돌리지 않음 → 상태는 결제 대기 그대로, 서버만 만료로 판단)
+export async function expireNow(request: APIRequestContext, orderNo: string) {
+  const r = await request.post(`${API}/api/qa/orders/${orderNo}/expire-now`, { headers: { "X-QA-Token": QA_TOKEN } });
+  expect(r.ok()).toBeTruthy();
+}
