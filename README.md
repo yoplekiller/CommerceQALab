@@ -25,7 +25,7 @@ flowchart LR
 | 테스트 | Pytest + Requests (API), Playwright (UI), Allure 리포트 |
 | CI | GitHub Actions |
 
-자세한 설계: [요구사항](docs/01_REQUIREMENTS.md) · [아키텍처](docs/02_ARCHITECTURE.md) · [ERD](docs/03_ERD.md) · [상태 전이도](docs/04_STATE_MACHINE.md) · [API 명세](docs/05_API_SPEC.md) · [로드맵](docs/06_ROADMAP.md) · [AI/사용자 역할 구분](docs/07_AI_USER_BOUNDARY.md)
+자세한 설계: [요구사항](docs/01_REQUIREMENTS.md) · [아키텍처](docs/02_ARCHITECTURE.md) · [ERD](docs/03_ERD.md) · [상태 전이도](docs/04_STATE_MACHINE.md) · [API 명세](docs/05_API_SPEC.md) · [로드맵](docs/06_ROADMAP.md) · [AI/사용자 역할 구분](docs/07_AI_USER_BOUNDARY.md) · **[동작 설명](docs/08_HOW_IT_WORKS.md)**
 
 ## 실행
 
