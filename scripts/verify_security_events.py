@@ -5,7 +5,8 @@
 - 앱 로그만 보면 '놓친 공격'을 알 수 없다. 보낸 요청의 ID 목록과 로그를 비교해야 미탐지(missed)를 셀 수 있다.
 - 공격 성공은 상태코드나 취약 모드 여부가 아니라 응답 내용·DB 상태·PG 기록으로 판정한다.
 - 보낸 요청의 접근 로그가 하나라도 없으면 '미탐지'가 아니라 '수집 실패'다 → 판정하지 않고 종료 코드 2.
-- 종료 코드: 0 기대와 같음 / 1 다름 / 2 로그를 모으지 못해 판정 불가
+- 이벤트가 드롭되거나 요청이 500으로 끝나면 '관측 장애'다(미탐지와 다름) → 그 시나리오는 INCONCLUSIVE로 빼고 종료 코드 2.
+- 종료 코드: 0 기대와 같음 / 1 다름 / 2 판정 불가(수집 실패 또는 관측 무결성 문제)
 - 결과: exports/security/ (요청 ID가 든 시나리오 목록, source=verifier 판정 이벤트)
 - 로컬 전용. **DB를 초기화하고** 취약 모드를 켰다 끈다. 시작과 끝에 초기화한다.
 """
@@ -286,6 +287,22 @@ def missing_access_logs(ids: list[str], entries: list[dict]) -> list[str]:
     return [i for i in ids if i not in seen]
 
 
+def monitoring_failures(ids: list[str], entries: list[dict]) -> set[str]:
+    """측정한 요청에서 '관측 자체가 깨진' 신호를 찾는다. 이건 '앱이 공격을 놓쳤다(미탐지)'와 다르다.
+    - 이벤트 생성 실패(security_events.record()가 드롭): 앱은 기록하려 했으나 모니터링이 깨졌다
+    - 요청 처리 중 500(access error): 보안 경로가 끝까지 돌았는지 믿을 수 없다
+    둘 중 하나라도 있으면 그 시나리오는 판정하지 않고 INCONCLUSIVE로 뺀다."""
+    idset = set(ids)
+    bad: set[str] = set()
+    for e in entries:
+        rid = e.get("request_id")
+        if rid not in idset:
+            continue
+        if e.get("message") == "invalid security event dropped" or (e.get("log_type") == "access" and e.get("error")):
+            bad.add(rid)
+    return bad
+
+
 def judge(run: Run, entries: list[dict]) -> dict:
     """수집이 확인된 로그로만 부른다. 이벤트를 요청 ID로 연결해 기대와 비교한다."""
     ids = set(run.ids)
@@ -299,14 +316,17 @@ def judge(run: Run, entries: list[dict]) -> dict:
     expected_n = sum(run.expect.values())
     found_n = sum(min(n, actual.get(k, 0)) for k, n in run.expect.items())
     false_positive = sum(e["category"] == "attack" for e in events) if run.mode == "control" else 0
-    passed = actual == run.expect and (run.mode == "control" or result == run.expect_result)
+    monitoring = monitoring_failures(run.ids, entries)
+    inconclusive = bool(monitoring)
+    passed = not inconclusive and actual == run.expect and (run.mode == "control" or result == run.expect_result)
     return {"events": events, "actual": actual, "found": found_n, "expected": expected_n, "result": result,
-            "false_positive": false_positive, "passed": passed}
+            "false_positive": false_positive, "passed": passed, "inconclusive": inconclusive,
+            "monitoring": sorted(monitoring)}
 
 
 def verdict_event(run: Run, verdict: dict) -> dict | None:
     """판정을 앱과 같은 구조로 남긴다. 정상 대조군과 방어 상태의 동시 주문(정상 행동)은 공격 통계에 넣지 않는다."""
-    if run.mode == "control" or not run.expect:
+    if run.mode == "control" or not run.expect or verdict.get("inconclusive"):
         return None
     detected = verdict["found"] == verdict["expected"]
     rule = next((e["rule_id"] for e in verdict["events"] if e["detection"] == "detected"), None)
@@ -382,18 +402,22 @@ def main() -> int:
 
     out = pathlib.Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
-    failed, verdicts, manifest = 0, [], []
+    failed, inconclusive, verdicts, manifest = 0, 0, [], []
     print(f"\n{'시나리오':<28}{'상태':<12}{'이벤트':<9}{'공격 결과':<12}판정")
     for run in runs:
         v = judge(run, entries)
-        failed += not v["passed"]
-        print(f"{run.name:<30}{run.mode:<13}{v['found']}/{v['expected']:<9}{'-' if run.mode == 'control' else v['result']:<14}{'PASS' if v['passed'] else 'FAIL'}")
-        if not v["passed"]:
+        mark = "INCONCLUSIVE" if v["inconclusive"] else ("PASS" if v["passed"] else "FAIL")
+        failed += mark == "FAIL"
+        inconclusive += mark == "INCONCLUSIVE"
+        print(f"{run.name:<30}{run.mode:<13}{v['found']}/{v['expected']:<9}{'-' if run.mode == 'control' else v['result']:<14}{mark}")
+        if mark == "INCONCLUSIVE":
+            print(f"    관측 무결성 문제(이벤트 드롭 또는 500) → 판정하지 않음: {v['monitoring']}")
+        elif mark == "FAIL":
             print(f"    기대 {run.expect} {run.expect_result}\n    실제 {v['actual']} {v['result']}")
         if event := verdict_event(run, v):
             verdicts.append(event)
         manifest.append({"scenario": run.name, "mode": run.mode, "request_ids": run.ids, "passed": v["passed"],
-                         "false_positive": v["false_positive"]})
+                         "inconclusive": v["inconclusive"], "false_positive": v["false_positive"]})
     audits = {e["request_id"]: e for e in entries if e.get("event_type") == "config.vuln_mode_changed"}
     good = sum(rid in audits and audits[rid]["target_type"] == key and audits[rid]["context"]["enabled"] is on for key, on, rid in toggles)
     failed += good != len(toggles)
@@ -406,9 +430,11 @@ def main() -> int:
         print(f"{word}에서 공격 성공 {ratio([e for e in verdicts if e['mode'] == mode], lambda e: e['result'] == 'succeeded')}")
     print(f"오탐 {ratio(controls, lambda m: m['false_positive'] > 0)} (정상 시나리오 기준)")
     print(f"취약 모드 변경 감사 {good}/{len(toggles)}")
+    if inconclusive:
+        print(f"판정 불가(관측 무결성 문제) {inconclusive}건 — 미탐지로 세지 않음")
     (out / "scenarios.json").write_text(json.dumps(manifest, ensure_ascii=False, indent=2), encoding="utf-8")
     (out / "verdicts.jsonl").write_text("".join(json.dumps(e, ensure_ascii=False) + "\n" for e in verdicts), encoding="utf-8")
-    return 1 if failed else 0
+    return 1 if failed else (2 if inconclusive else 0)
 
 
 if __name__ == "__main__":

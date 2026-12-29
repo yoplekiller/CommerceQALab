@@ -58,6 +58,35 @@ def test_missing_access_log_is_collection_failure(v):
     assert v.missing_access_logs(["a"], []) == ["a"]
 
 
+def dropped(rid):
+    # 앱이 이벤트를 만들려다 실패했을 때 security_events.record()가 남기는 줄 (관측 장애)
+    return {"log_type": "app", "level": "ERROR", "request_id": rid, "message": "invalid security event dropped"}
+
+
+def test_dropped_event_is_inconclusive_not_missed(v):
+    """이벤트가 드롭되면 '앱이 놓침(missed)'이 아니라 '관측 장애'다 → 판정하지 않고 INCONCLUSIVE."""
+    run = attack(v)  # 방어 sqli, 이벤트 1건을 기대
+    entries = [access(run.ids[0]), dropped(run.ids[0])]  # 접근 로그는 있으나 이벤트가 드롭됨
+    assert v.missing_access_logs(run.ids, entries) == []  # 수집 자체는 됐다
+    verdict = v.judge(run, entries)
+    assert verdict["inconclusive"] and not verdict["passed"]
+    assert v.verdict_event(run, verdict) is None  # 미탐지로 기록하지 않는다
+
+
+def test_server_error_on_measured_request_is_inconclusive(v):
+    """측정한 요청이 500으로 끝나면 보안 경로가 끝까지 돌았는지 믿을 수 없다 → INCONCLUSIVE."""
+    run = attack(v)
+    verdict = v.judge(run, [{"log_type": "access", "request_id": run.ids[0], "error": True}])
+    assert verdict["inconclusive"]
+
+
+def test_healthy_run_is_not_inconclusive(v):
+    """정상 관측(접근 로그 error 없음 + 이벤트 있음)은 INCONCLUSIVE가 아니다."""
+    run = attack(v)
+    verdict = v.judge(run, [access(run.ids[0]), event(run.ids[0])])
+    assert not verdict["inconclusive"] and verdict["passed"]
+
+
 def test_main_does_not_judge_when_collection_fails(v, monkeypatch, tmp_path, capsys):
     monkeypatch.setattr(v, "execute", lambda: ([attack(v)], []))
     monkeypatch.setattr(v, "collect", lambda *_: ([], ["a" * 32]))
