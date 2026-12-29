@@ -25,6 +25,7 @@ import urllib.parse
 import urllib.request
 import uuid
 from dataclasses import dataclass, field
+from datetime import datetime, timezone
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "backend"))
@@ -390,7 +391,9 @@ def main() -> int:
     API = args.api.rstrip("/")
     if urllib.parse.urlsplit(API).hostname not in ("localhost", "127.0.0.1"):
         sys.exit("로컬 주소에만 실행할 수 있습니다")
+    run_id = uuid.uuid4().hex  # 이 실행을 식별한다. 산출물(scenarios.json)이 어느 실행인지 스스로 밝히도록
     started = time.time()
+    started_iso = datetime.fromtimestamp(started, timezone.utc).isoformat(timespec="seconds")
     runs, toggles = execute()
     ids = [i for r in runs for i in r.ids] + [t[2] for t in toggles]
     # VM 시계가 어긋날 수 있어 넉넉히 가져오고 요청 ID로 거른다
@@ -432,7 +435,9 @@ def main() -> int:
     print(f"취약 모드 변경 감사 {good}/{len(toggles)}")
     if inconclusive:
         print(f"판정 불가(관측 무결성 문제) {inconclusive}건 — 미탐지로 세지 않음")
-    (out / "scenarios.json").write_text(json.dumps(manifest, ensure_ascii=False, indent=2), encoding="utf-8")
+    print(f"실행 ID {run_id} ({started_iso})")
+    report = {"run_id": run_id, "started_at": started_iso, "api": API, "scenarios": manifest}
+    (out / "scenarios.json").write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8")
     (out / "verdicts.jsonl").write_text("".join(json.dumps(e, ensure_ascii=False) + "\n" for e in verdicts), encoding="utf-8")
     return 1 if failed else (2 if inconclusive else 0)
 
