@@ -61,6 +61,10 @@ backend/app/
 | `payments/toss_pg.py` | 토스페이먼츠 Sandbox 연동 | 4 |
 | `faults.py` | 장애 카탈로그·저장소(DB + 메모리 캐시) + HTTP 미들웨어, 도메인 훅은 `faults.active()/enabled()` | 5 ✅ |
 | `routers/webhooks.py` · `services/payments.sync_from_pg/reconcile` | 웹훅 수신·대사 (PG 재조회 기반 동기화) | 5 ✅ |
+| `log_safety.py` · `logging_setup.py` | 민감정보 제거·HMAC 가명 / 한 줄 JSON 로그 | 8-1 |
+| `request_context.py` | 요청 ID(`X-Request-ID`)와 접근 로그 | 8-1 |
+| `security_events.py` | 보안 이벤트 구조(분류·규칙·시도·탐지·차단·결과 + 증거) | 8-1, 8-2 |
+| `detection.py` | SQLi 의심 입력 규칙, 60초 로그인 실패 집계(메모리) | 8-2 |
 | `services/orders.integrity_report` | 주문·결제·재고 정합성 검사 (INT-01~06 + 상태 매핑) | 3 ✅ |
 
 ## 3. 핵심 설계 결정

@@ -12,6 +12,7 @@ from ..db import get_db
 from ..errors import AppError
 from ..models import (CartItem, LoginAttempt, Coupon, MockPgTransaction, Order, OrderStatusHistory, Product, StockMovement, User,
                       WebhookEvent, utcnow)
+from ..security_events import audit, detected_attack
 from ..seed import reset_and_seed
 from ..services import orders as svc
 from .orders import order_out
@@ -19,6 +20,10 @@ from .orders import order_out
 
 def require_qa_token(x_qa_token: str | None = Header(None)) -> None:
     if not x_qa_token or not hmac.compare_digest(x_qa_token, settings.qa_token):
+        if x_qa_token:
+            detected_attack("authz.qa_token_denied", "authz.qa_token", blocked=True)
+        else:
+            audit("authz.qa_token_missing", block="blocked")
         raise AppError(403, "FORBIDDEN", "QA 토큰이 올바르지 않습니다")
 
 

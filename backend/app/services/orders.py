@@ -13,6 +13,7 @@ from ..config import settings
 from ..errors import AppError
 from ..models import (CartItem, Coupon, CouponRedemption, Order, OrderItem, OrderStatusHistory, Payment,
                       PaymentCancel, Product, StockMovement, User, utcnow)
+from ..security_events import detected_attack
 from .coupons import calc_discount, check_coupon
 
 PENDING_PAYMENT = "PENDING_PAYMENT"
@@ -116,6 +117,9 @@ def lock_order(db: Session, order_no: str, user_id: int | None = None) -> Order:
     order = db.scalar(stmt)
     # 남의 주문은 "없음"과 같은 응답 (IDOR 방지)
     if order is None or (user_id is not None and order.user_id != user_id):
+        if order is not None:
+            detected_attack("authz.foreign_resource", "authz.order_owner", blocked=True, user_id=user_id,
+                            target_type="order", target_id=order.id)
         raise AppError(404, "NOT_FOUND", "주문을 찾을 수 없습니다")
     return order
 

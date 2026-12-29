@@ -16,6 +16,7 @@ from .config import settings
 from .db import SessionLocal
 from .errors import DEFAULT_CODES, AppError
 from .models import FaultConfig
+from .security_events import audit
 
 # 키 → (분류, 설명, 기본 파라미터)
 CATALOG: dict[str, tuple[str, str, dict[str, Any]]] = {
@@ -40,11 +41,22 @@ HTTP_ERROR_STATUSES = {400, 401, 403, 404, 500}
 _cache: dict[str, dict] = {}  # 활성화된 장애만: key → params
 
 
-def load() -> None:
+def _audit_vuln_changes(before: dict, after: dict, actor_id: int | None, reason: str) -> None:
+    for key, (category, _, _) in CATALOG.items():
+        if "취약" in category and (key in before) != (key in after):
+            audit("config.vuln_mode_changed", severity="high" if key in after else "info", user_id=actor_id, reason=reason,
+                  target_type=key, context={"enabled": key in after})
+
+
+def load(actor_id: int | None = None, reason: str = "reload") -> None:
+    """설정을 읽는 유일한 입구라 여기서 취약 모드 변화를 기록한다 → 서버 시작·데이터 초기화로 바뀐 것도 빠지지 않는다.
+    actor_id가 없으면 QA 토큰이나 서버가 바꾼 것이다."""
     global _cache
+    before = _cache
     with SessionLocal() as db:
         rows = db.scalars(select(FaultConfig).where(FaultConfig.enabled.is_(True))).all()
         _cache = {r.key: {**CATALOG[r.key][2], **(r.params or {})} for r in rows if r.key in CATALOG}
+    _audit_vuln_changes(before, _cache, actor_id, reason)
 
 
 def active(key: str) -> dict | None:
@@ -99,7 +111,7 @@ def list_all() -> list[dict]:
     return out
 
 
-def set_fault(key: str, enabled: bool, params: dict | None) -> dict:
+def set_fault(key: str, enabled: bool, params: dict | None, actor_id: int | None = None) -> dict:
     if key not in CATALOG:
         raise AppError(404, "NOT_FOUND", f"알 수 없는 장애: {key}")
     if settings.is_production:
@@ -110,15 +122,15 @@ def set_fault(key: str, enabled: bool, params: dict | None) -> dict:
         row.enabled, row.params = enabled, merged
         db.merge(row)
         db.commit()
-    load()
+    load(actor_id, "set")
     return next(f for f in list_all() if f["key"] == key)
 
 
-def reset_all() -> None:
+def reset_all(actor_id: int | None = None) -> None:
     with SessionLocal() as db:
         db.query(FaultConfig).delete()
         db.commit()
-    load()
+    load(actor_id, "reset")
 
 
 def _match(params: dict, request: Request) -> bool:

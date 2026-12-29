@@ -9,9 +9,12 @@ from sqlalchemy.orm import Session
 from .. import faults
 from ..config import settings
 from ..db import get_db
+from ..detection import login_failures
 from ..errors import AppError
+from ..log_safety import account_ref
 from ..models import LoginAttempt, User
 from ..schemas import LoginIn, RegisterIn, TokenOut, UserOut
+from ..security_events import audit, detected_attack
 from ..security import DUMMY_HASH, create_access_token, get_current_user, hash_password, verify_password
 
 router = APIRouter(prefix="/api/auth", tags=["auth"])
@@ -32,6 +35,16 @@ def register(body: RegisterIn, db: Session = Depends(get_db)):
     return user
 
 
+def _record_login_failure(email: str) -> None:
+    """실패 1건은 감사 기록, 60초 안에 5회가 되면 무차별 대입 의심 1건. 계정이 있는지는 남기지 않는다."""
+    ref = account_ref(email)
+    audit("auth.login_failed", reason="bad_credentials", account_ref=ref)
+    if login_failures.add(ref):
+        # 이 요청은 비밀번호 확인까지 진행됐다 → not_blocked. 이후의 차단은 auth.login_blocked로 따로 남는다
+        detected_attack("auth.bruteforce_suspected", "auth.login_failures_60s", blocked=False, account_ref=ref,
+                        context={"attempt_count": login_failures.threshold, "window_seconds": login_failures.window_seconds})
+
+
 @router.post("/login", response_model=TokenOut)
 def login(body: LoginIn, db: Session = Depends(get_db)):
     email = body.email.lower()
@@ -45,6 +58,9 @@ def login(body: LoginIn, db: Session = Depends(get_db)):
                             .with_for_update().execution_options(populate_existing=True))
         if attempt.locked_until and attempt.locked_until > now:
             db.rollback()
+            # 비밀번호를 확인하지 않았으므로 실패 횟수(60초 집계)에는 넣지 않는다. 진짜 주인일 수도 있어 의도는 '모름'
+            detected_attack("auth.login_blocked", "auth.account_locked", blocked=True, attempt="unknown",
+                            account_ref=account_ref(email))
             raise AppError(429, "ACCOUNT_LOCKED", "로그인 시도가 너무 많습니다. 잠시 후 다시 시도하세요",
                            {"retry_after_seconds": int((attempt.locked_until - now).total_seconds()) + 1})
         if attempt.locked_until:  # 잠금 시간이 지났으면 새로 센다
@@ -58,6 +74,7 @@ def login(body: LoginIn, db: Session = Depends(get_db)):
             if attempt.failed_count >= settings.login_max_failures:
                 attempt.locked_until = now + timedelta(seconds=settings.login_lock_seconds)
             db.commit()
+        _record_login_failure(email)
         # AUTH-03: 이메일이 없든 비밀번호가 틀리든 같은 응답
         raise AppError(401, "UNAUTHORIZED", "이메일 또는 비밀번호가 올바르지 않습니다")
     if attempt:

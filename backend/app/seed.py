@@ -107,7 +107,7 @@ def reset_and_seed() -> dict:
             )
             db.flush()
     from . import faults  # TRUNCATE로 fault_configs도 비었으니 캐시도 비운다 (QA-06)
-    faults.load()
+    faults.load(reason="data_reset")
     return {"users": len(USERS), "products": len(PRODUCTS), "coupons": len(COUPONS)}
 
 

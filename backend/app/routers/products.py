@@ -6,9 +6,11 @@ from sqlalchemy.orm import Session
 
 from .. import faults
 from ..db import get_db
+from ..detection import sqli_rule
 from ..errors import AppError
 from ..models import Product
 from ..schemas import ProductOut, ProductPage
+from ..security_events import detected_attack
 
 router = APIRouter(prefix="/api/products", tags=["products"])
 
@@ -41,6 +43,12 @@ def list_products(
 ):
     if min_price is not None and max_price is not None and min_price > max_price:
         raise AppError(422, "VALIDATION_ERROR", "min_price는 max_price보다 클 수 없습니다")
+
+    # SQL을 실행하기 전에 남긴다(오류로 끝나도 기록되게). 요청을 거부하지 않으므로 방어가 켜져 있어도 not_blocked이고,
+    # 실제로 데이터가 샜는지는 응답 내용을 본 쪽이 판정한다.
+    for field, value in (("search", q), ("category", category)):
+        if rule := sqli_rule(value):
+            detected_attack("sqli.suspected", rule, blocked=False, target_type=field)
 
     if q and faults.enabled("vuln.sqli_search"):
         # [취약 모드 SEC-06] 데모 전용: 입력을 SQL 문자열에 그대로 이어붙인다. 기본 꺼짐, 운영에서는 동작 안 함.

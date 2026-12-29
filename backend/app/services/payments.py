@@ -7,7 +7,9 @@ from sqlalchemy.orm import Session
 
 from .. import faults
 from ..errors import AppError
+from ..log_safety import payment_ref
 from ..models import Order, Payment, PaymentCancel, User, utcnow
+from ..security_events import audit, detected_attack
 from ..payments.base import DECLINE_CODES, PaymentGateway, PgError
 from . import orders as osvc
 
@@ -19,6 +21,10 @@ def confirm_payment(db: Session, pg: PaymentGateway, user: User, payment_key: st
     # 주문 행 잠금: 같은 주문에 대한 승인 요청(키가 달라도)을 직렬화 → 결제 1건 보장
     order = osvc.lock_order(db, order_no, user.id)
     guard_off = faults.enabled("payment.duplicate_guard_off")  # [취약 모드] 기본 꺼짐
+    if order.status in PAID_LIKE:  # 두 번 누르기도 같은 모양이라 공격으로 세지 않는다
+        audit("payment.duplicate_confirm", rule_id="payment.already_paid", detection="detected", severity="low",
+              block="not_blocked" if guard_off else "blocked", user_id=user.id, target_type="order", target_id=order.id,
+              payment_ref=payment_ref(payment_key))
     if order.status in PAID_LIKE and not guard_off:
         raise AppError(409, "ALREADY_PAID", "이미 결제된 주문입니다")
     if order.status not in osvc.BEFORE_PAYMENT and not (guard_off and order.status in PAID_LIKE):
@@ -28,6 +34,8 @@ def confirm_payment(db: Session, pg: PaymentGateway, user: User, payment_key: st
     # PAY-02 / SEC-04: 클라이언트가 보낸 금액이 아니라 서버에 저장된 주문 금액이 기준. PG 호출 전에 막는다.
     if amount != order.total_amount:
         log.warning("amount mismatch order=%s expected=%s got=%s", order_no, order.total_amount, amount)
+        detected_attack("payment.amount_tampered", "payment.amount_mismatch", blocked=True, severity="high", user_id=user.id,
+                        target_type="order", target_id=order.id, payment_ref=payment_ref(payment_key))
         raise AppError(400, "AMOUNT_MISMATCH", "결제 금액이 주문 금액과 다릅니다")
     if order.status == osvc.PAYMENT_FAILED:
         osvc.transition(db, order, osvc.PENDING_PAYMENT, "PAYMENT_RETRY")
@@ -59,13 +67,13 @@ def confirm_payment(db: Session, pg: PaymentGateway, user: User, payment_key: st
         db.rollback()
         if fail_fault and not fail_fault["compensate"]:
             # 망취소도 못 한 상황 재현 → 웹훅 또는 대사(reconcile)가 복구해야 한다
-            log.error("DB 반영 실패, 망취소 생략(장애 주입) payment_key=%s", payment_key)
+            log.error("DB 반영 실패, 망취소 생략(장애 주입) payment=%s", payment_ref(payment_key))
             raise AppError(500, "PAYMENT_PROCESSING_ERROR", "결제 반영 중 오류가 발생했습니다. 잠시 후 주문 상태를 확인해 주세요")
-        log.exception("DB 반영 실패 → 망취소 시도 payment_key=%s", payment_key)
+        log.exception("DB 반영 실패 → 망취소 시도 payment=%s", payment_ref(payment_key))
         try:
             pg.cancel(payment_key, amount, "주문 반영 실패 자동 취소")
         except PgError:
-            log.exception("망취소 실패 — 수동 대사 필요 payment_key=%s", payment_key)
+            log.exception("망취소 실패 — 수동 대사 필요 payment=%s", payment_ref(payment_key))
         raise AppError(500, "PAYMENT_ROLLED_BACK", "결제를 처리하지 못해 승인을 취소했습니다")
     db.refresh(payment)
     return payment
@@ -77,6 +85,9 @@ def cancel_payment(db: Session, pg: PaymentGateway, user: User, payment_key: str
     is_admin = user.role == "admin"
     order = db.get(Order, found.order_id) if found else None
     if found is None or (not is_admin and order.user_id != user.id):
+        if found is not None:
+            detected_attack("authz.foreign_resource", "authz.payment_owner", blocked=True, user_id=user.id,
+                            target_type="payment", target_id=found.id)
         raise AppError(404, "NOT_FOUND", "결제를 찾을 수 없습니다")
 
     # 잠금 순서: 주문 → 결제 (승인·만료 배치와 같은 순서로 교착 방지)
@@ -87,7 +98,9 @@ def cancel_payment(db: Session, pg: PaymentGateway, user: User, payment_key: str
         raise AppError(409, "NOT_CANCELLABLE", "취소할 수 없는 상태입니다 (출고 준비 이후이거나 이미 취소됨)",
                        {"order_status": order.status, "payment_status": payment.status})
     cancel_amount = payment.balance if amount is None else amount
-    if cancel_amount > payment.balance:
+    if cancel_amount > payment.balance:  # 입력 실수도 흔하다 → 감사 기록
+        audit("payment.cancel_exceeds_balance", rule_id="payment.cancel_balance", detection="detected", severity="low",
+              block="blocked", user_id=user.id, target_type="payment", target_id=payment.id)
         raise AppError(400, "CANCEL_AMOUNT_EXCEEDS_BALANCE", "취소 금액이 남은 결제 금액보다 큽니다",
                        {"balance": payment.balance, "requested": cancel_amount})
 

@@ -14,6 +14,7 @@ from ..config import settings
 from ..db import SessionLocal
 from ..errors import AppError
 from ..models import WebhookEvent
+from ..security_events import audit, detected_attack
 from ..payments.mock_pg import MockPG, sign
 from ..payments.toss_pg import TossPG, verify_webhook_signature
 from ..services.payments import sync_from_pg
@@ -35,6 +36,7 @@ def _process(event: dict, pg) -> dict:
             db.execute(update(WebhookEvent).where(WebhookEvent.event_id == event["event_id"])
                        .values(received_count=WebhookEvent.received_count + 1))
             db.commit()
+            audit("webhook.duplicate", target_type="webhook")
             return {"result": "DUPLICATE"}
         try:
             status, note = sync_from_pg(db, pg, data.get("payment_key", ""), "WEBHOOK")
@@ -47,11 +49,17 @@ def _process(event: dict, pg) -> dict:
     return {"result": status, "note": note}
 
 
+def _signature_rejected(target: str, signature: str | None) -> None:
+    detected_attack("webhook.signature_rejected", "webhook.signature", blocked=True, target_type=target,
+                    reason="invalid" if signature else "missing")
+
+
 @router.post("/mock-pg")
 async def mock_pg_webhook(request: Request, x_mock_signature: str | None = Header(None)):
     body = await request.body()
     # 위조 웹훅으로 주문을 '결제 완료'로 바꾸는 공격 방지 — 서명 검증 + 어차피 PG에 재조회한다
     if not x_mock_signature or not hmac.compare_digest(x_mock_signature, sign(body)):
+        _signature_rejected("webhook_mock", x_mock_signature)
         raise AppError(401, "INVALID_SIGNATURE", "웹훅 서명이 올바르지 않습니다")
     try:
         event = json.loads(body)
@@ -89,9 +97,11 @@ async def toss_webhook(
     if not settings.toss_security_key:  # 검증할 키가 없으면 어떤 웹훅도 믿을 수 없다
         raise AppError(503, "TOSS_NOT_CONFIGURED", "토스 웹훅이 설정되지 않았습니다")
     if not verify_webhook_signature(body, transmission_time or "", signature or "", settings.toss_security_key):
+        _signature_rejected("webhook_toss", signature)
         log.warning("toss webhook rejected: signature %s", "invalid" if signature else "missing")
         raise AppError(401, "INVALID_SIGNATURE", "웹훅 서명이 올바르지 않습니다")
     if not _toss_time_ok(transmission_time or ""):
+        detected_attack("webhook.stale", "webhook.transmission_time", blocked=True, target_type="webhook_toss")
         raise AppError(401, "STALE_WEBHOOK", "웹훅 전송 시각이 너무 오래되었습니다")
     try:
         raw = json.loads(body)

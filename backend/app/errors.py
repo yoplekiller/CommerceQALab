@@ -47,6 +47,9 @@ def register_error_handlers(app: FastAPI) -> None:
         return JSONResponse(_body("VALIDATION_ERROR", "입력값이 올바르지 않습니다", fields), 422)
 
     @app.exception_handler(Exception)
-    async def unhandled(_: Request, exc: Exception):
+    async def unhandled(request: Request, exc: Exception):
         log.exception("unhandled error", exc_info=exc)
-        return JSONResponse(_body("INTERNAL_ERROR", "서버 오류가 발생했습니다"), 500)
+        # 이 응답은 미들웨어 바깥에서 만들어져 요청 ID 헤더를 직접 붙여야 한다
+        request_id = getattr(request.state, "request_id", None)
+        headers = {"X-Request-ID": request_id} if request_id else None
+        return JSONResponse(_body("INTERNAL_ERROR", "서버 오류가 발생했습니다"), 500, headers=headers)

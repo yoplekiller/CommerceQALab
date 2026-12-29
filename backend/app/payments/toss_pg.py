@@ -65,7 +65,9 @@ class TossPG:
         try:
             status, raw = self._send(method, self._base + path, headers, data)
         except Exception as e:  # 타임아웃·연결 실패: PG 쪽 결과를 모름 → 주문은 그대로 두고 대사가 복구
-            log.warning("toss %s %s 연결 실패: %s", method, path, type(e).__name__)
+            # 경로에 결제 키가 들어 있다 → 어떤 호출인지만 남긴다
+            action = "confirm" if path.endswith("/confirm") else "cancel" if path.endswith("/cancel") else "get"
+            log.warning("toss %s %s 연결 실패: %s", method, action, type(e).__name__)
             raise PgError("PG_UNAVAILABLE", "결제사와 통신하지 못했습니다. 잠시 후 주문 상태를 확인해 주세요") from e
         try:
             payload = json.loads(raw or b"{}")

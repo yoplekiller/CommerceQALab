@@ -27,6 +27,7 @@ class Settings(BaseSettings):
     toss_api_base: str = "https://api.tosspayments.com"
     mock_pg_webhook_url: str = "http://localhost:8000/api/webhooks/mock-pg"  # 빈 값이면 웹훅 끔
     mock_pg_webhook_secret: str = "local-webhook-secret"
+    log_hmac_key: str = ""  # 로그의 이메일·결제 키 가명 처리용(32자 이상). 비우면 실행할 때마다 무작위 키
     login_max_failures: int = 5  # 연속 실패 N회 → 잠금 (AUTH-06)
     login_lock_seconds: int = 300
 
@@ -61,3 +62,11 @@ settings = Settings()
 
 if settings.is_production and settings.jwt_secret == DEFAULT_JWT_SECRET:
     raise RuntimeError("production에서는 JWT_SECRET을 반드시 설정해야 합니다")
+
+# 오류 메시지에 키 값을 넣지 않는다
+if settings.log_hmac_key and len(settings.log_hmac_key) < 32:
+    raise RuntimeError("LOG_HMAC_KEY는 32자 이상이어야 합니다")
+if settings.log_hmac_key and settings.log_hmac_key == settings.jwt_secret:
+    raise RuntimeError("LOG_HMAC_KEY는 JWT_SECRET과 달라야 합니다")
+if settings.is_production and not settings.log_hmac_key:
+    raise RuntimeError("production에서는 LOG_HMAC_KEY를 반드시 설정해야 합니다")

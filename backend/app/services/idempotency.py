@@ -17,6 +17,7 @@ from sqlalchemy.exc import IntegrityError
 from ..db import SessionLocal
 from ..errors import AppError
 from ..models import IdempotencyKey
+from ..security_events import audit
 
 
 def run_idempotent(user_id: int, key: str | None, endpoint: str, payload: dict,
@@ -33,9 +34,12 @@ def run_idempotent(user_id: int, key: str | None, endpoint: str, payload: dict,
             db.rollback()
             prev = db.scalar(select(IdempotencyKey).where(IdempotencyKey.user_id == user_id, IdempotencyKey.key == key))
             if prev.endpoint != endpoint or prev.request_hash != req_hash:
+                audit("payment.idempotency_key_reused", block="blocked", user_id=user_id)
                 raise AppError(422, "IDEMPOTENCY_KEY_REUSED", "같은 Idempotency-Key로 다른 요청을 보냈습니다")
             if prev.status_code is None:
+                audit("payment.idempotency_in_progress", block="blocked", user_id=user_id)
                 raise AppError(409, "IDEMPOTENCY_IN_PROGRESS", "같은 요청을 처리하고 있습니다")
+            audit("payment.idempotent_replay", user_id=user_id)
             return JSONResponse(prev.response_body, prev.status_code, headers={"Idempotent-Replayed": "true"})
 
     try:

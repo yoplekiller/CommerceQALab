@@ -48,8 +48,9 @@ def test_unknown_toss_payment_key_is_rejected_by_real_toss(user1, toss_config):
     order = place_order(user1, {"무선 이어폰": 1})
     r = confirm(user1, f"tgen_{uuid.uuid4().hex}", order["order_no"], order["total_amount"])
     body = assert_error(r, 400, "PG_ERROR")
-    # 토스 Sandbox가 실제로 돌려준 코드 (2026-12-07 실측). 문서 예상 NOT_FOUND_PAYMENT가 아니라 결제 '세션'이 없다는 코드
-    assert body["detail"]["pg_code"] == "NOT_FOUND_PAYMENT_SESSION"
+    # 토스 Sandbox는 존재하지 않는 결제키에 두 코드 중 하나를 돌려준다(실측):
+    # 2026-12-07 NOT_FOUND_PAYMENT_SESSION, 2026-12-29 NOT_FOUND_PAYMENT. 둘 다 "그런 결제 없음" 의미이므로 모두 허용.
+    assert body["detail"]["pg_code"] in ("NOT_FOUND_PAYMENT_SESSION", "NOT_FOUND_PAYMENT")
     # 결제수단 문제(거절)가 아니라 요청 오류 → 주문 상태는 그대로, 결제 기록도 안 남김
     detail = user1.get(f"/api/orders/{order['order_no']}").json()
     assert detail["status"] == "PENDING_PAYMENT" and detail["payments"] == []

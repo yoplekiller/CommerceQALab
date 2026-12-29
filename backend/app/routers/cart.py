@@ -7,6 +7,7 @@ from ..errors import AppError
 from ..models import CartItem, Product, User
 from ..schemas import CartAddIn, CartItemOut, CartOut, CartUpdateIn
 from ..security import get_current_user
+from ..security_events import detected_attack
 
 router = APIRouter(prefix="/api/cart", tags=["cart"])
 MAX_QTY = 99
@@ -50,6 +51,9 @@ def _own_item(db: Session, user: User, item_id: int) -> CartItem:
     item = db.get(CartItem, item_id)
     # CART-01/SEC-03: 남의 항목도 "없음"으로 응답해 존재 여부를 숨긴다
     if item is None or item.user_id != user.id:
+        if item is not None:
+            detected_attack("authz.foreign_resource", "authz.cart_owner", blocked=True, user_id=user.id,
+                            target_type="cart_item", target_id=item.id)
         raise AppError(404, "NOT_FOUND", "장바구니 항목을 찾을 수 없습니다")
     return item
 

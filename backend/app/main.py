@@ -8,12 +8,14 @@ from sqlalchemy import text
 from .config import settings
 from .db import SessionLocal, engine
 from .errors import register_error_handlers
+from .logging_setup import setup_logging
+from .request_context import RequestContextMiddleware, route_templates
 from . import faults
 from .routers import admin, auth, cart, faults_admin, orders, payments, products, qa, qa_setup, webhooks
 from .services.orders import expire_overdue
 from .seed import seed_if_empty
 
-logging.basicConfig(level=logging.INFO)
+setup_logging()  # 8단계: 한 줄 JSON 로그 (민감정보 제거)
 log = logging.getLogger("app")
 
 
@@ -35,9 +37,10 @@ async def _expiry_loop() -> None:
 
 
 @asynccontextmanager
-async def lifespan(_: FastAPI):
+async def lifespan(app: FastAPI):
     seed_if_empty()
-    faults.load()
+    faults.load(reason="startup")
+    route_templates(app)
     task = asyncio.create_task(_expiry_loop())
     yield
     task.cancel()
@@ -66,6 +69,9 @@ async def security_headers(request: Request, call_next):
     response.headers["Referrer-Policy"] = "no-referrer"
     return response
 
+
+# 마지막에 추가한 미들웨어가 가장 바깥 → 장애 주입 응답에도 요청 ID와 접근 로그가 남는다
+app.add_middleware(RequestContextMiddleware)
 
 for r in (auth.router, products.router, cart.router, orders.router, payments.router, webhooks.router,
           admin.router, faults_admin.admin_router):

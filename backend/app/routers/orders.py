@@ -8,6 +8,7 @@ from ..errors import AppError
 from ..models import CartItem, Order, OrderStatusHistory, Payment, User
 from ..schemas import CouponQuoteOut, CouponValidateIn, OrderCreateIn, OrderDetailOut, OrderOut
 from ..security import get_current_user
+from ..security_events import detected_attack
 from ..services import orders as svc
 from ..services.coupons import calc_discount, check_coupon
 
@@ -53,6 +54,11 @@ def my_order(order_no: str, user: User = Depends(get_current_user), db: Session 
     if not faults.enabled("vuln.idor_orders"):  # [취약 모드 SEC-06] 켜면 주인 확인을 건너뜀
         cond.append(Order.user_id == user.id)
     order = db.scalar(select(Order).where(*cond))
+    # 없는 주문과 남의 주문을 구분해 기록한다. 응답 시간으로 존재 여부가 드러나지 않게 조회는 항상 한다
+    owner = db.execute(select(Order.id, Order.user_id).where(Order.order_no == order_no)).first()
+    if owner and owner.user_id != user.id:
+        detected_attack("authz.foreign_resource", "authz.order_owner", blocked=order is None, user_id=user.id,
+                        target_type="order", target_id=owner.id)
     if order is None:
         raise AppError(404, "NOT_FOUND", "주문을 찾을 수 없습니다")
     return order_out(order, db, detail=True)
