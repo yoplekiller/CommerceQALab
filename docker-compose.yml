@@ -1,5 +1,13 @@
 name: commerceqalab  # 네트워크 이름 고정(commerceqalab_default) — ZAP 스캔 컨테이너가 붙는다
 
+# 8단계: 로그 로테이션. json-file은 기본이 무제한이라 오래 켜두면 디스크를 채운다.
+# 10MB×3개로 묶는다(서비스당 최대 30MB). 검증 도구의 수집 창(~2분)은 10MB보다 훨씬 작아 영향 없다.
+x-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
 services:
   db:
     image: postgres:16-alpine
@@ -11,6 +19,7 @@ services:
       - "${DB_PORT:-5433}:5432"   # 로컬 PostgreSQL(5432)과 충돌 방지
     volumes:
       - dbdata:/var/lib/postgresql/data
+    logging: *default-logging
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U qa -d commerce_qa"]
       interval: 3s
@@ -32,6 +41,7 @@ services:
       TOSS_SECURITY_KEY: ${TOSS_SECURITY_KEY:-}
     ports:
       - "${API_PORT:-8000}:8000"
+    logging: *default-logging
     depends_on:
       db:
         condition: service_healthy
@@ -45,6 +55,7 @@ services:
     build: ./frontend
     ports:
       - "${WEB_PORT:-3000}:80"
+    logging: *default-logging
     depends_on:
       api:
         condition: service_healthy
